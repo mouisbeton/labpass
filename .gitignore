@@ -50,3 +50,7 @@ ENV/
 *.swo
 .DS_Store
 Thumbs.db
+# ==========================================
+# Demo files (fake KTM, face video) - never commit
+# ==========================================
+demo/

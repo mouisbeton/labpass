@@ -1,0 +1,27 @@
+{{define "analytics"}}
+<h1>Analitik</h1>
+<section class="panel">
+  <h2>Aktivitas saya</h2>
+  <div class="stats">
+    <div>
+      <small>Jumlah berkas</small>
+      <strong id="file-count">—</strong>
+    </div>
+    <div>
+      <small>Ukuran asli terukur</small>
+      <strong id="original-size">—</strong>
+    </div>
+    <div>
+      <small>Tiga salinan terenkripsi</small>
+      <strong id="encrypted-size">—</strong>
+    </div>
+  </div>
+  <p id="coverage">
+  </p>
+  <h3>Sumber berkas</h3>
+  <div id="sources">
+  </div>
+  <h3>Waktu enkripsi aktual</h3>
+  <div id="activity-table">
+  </div>
+</section><section class="panel"><h2>Kecepatan enkripsi tiap unggahan</h2><p>Sumbu X menunjukkan ukuran asli, sumbu Y menunjukkan MiB/s. Titik lebih tinggi berarti lebih cepat.</p><div id="legend"></div><div id="chart"></div><div id="points"></div></section><p id="analytics-error" role="alert"></p><script defer src="/assets/analytics.js"></script>{{end}}

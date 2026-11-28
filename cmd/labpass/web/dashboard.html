@@ -1,0 +1,91 @@
+{{define "dashboard"}}
+<div class="heading">
+  <h1>Berkas saya</h1>
+  <span class="user">{{.User}}</span>
+</div>
+<section class="panel">
+  <h2>Tambah berkas</h2>
+  <p>Pilih dokumen dari perangkat atau gunakan kamera. Maksimum 100 MiB per berkas.</p>
+  <form method="post" action="/upload" enctype="multipart/form-data" id="upload">
+    {{template "csrf" .}}
+    <input type="hidden" name="source" value="upload">
+    <label class="sr" for="file">Pilih berkas</label>
+    <div class="actions">
+      <input id="file" name="file" type="file" required>
+      <button class="primary">Unggah berkas</button>
+    </div>
+  </form>
+  <div class="capture-tools">
+    <button type="button" data-mode="photo">Ambil foto</button>
+    <button type="button" data-mode="video">Rekam video</button>
+  </div>
+  <div id="capture" hidden>
+    <video id="preview" muted playsinline>
+    </video>
+    <img id="still" alt="Pratinjau foto" hidden>
+    <div class="actions">
+      <button id="take" type="button">Ambil foto sekarang</button>
+      <button id="stop" type="button" hidden>Hentikan rekaman</button>
+      <button id="save" type="button" class="primary" hidden>Simpan</button>
+      <button id="retry" type="button" hidden>Ambil ulang</button>
+      <button id="cancel" type="button">Batal</button>
+    </div>
+  </div>
+  <p id="camera-status" role="status">
+  </p>
+</section>
+<section class="panel">
+  <h2>Berkas tersimpan <span class="count">{{len .Files}}</span>
+  </h2>
+  {{if .Files}}
+  <div class="scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>Berkas</th>
+          <th>Salinan</th>
+          <th>Unduhan</th>
+          <th>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Files}}
+        <tr data-item="{{.ID}}">
+          <td>
+            <strong>{{.Name}}</strong>
+            <small>{{.Date}}</small>
+            <details>
+              <summary>SHA-256</summary>
+              <code>{{.Hash}}</code>
+            </details>
+          </td>
+          <td>
+            <select aria-label="Algoritma untuk {{.Name}}">
+              <option value="aes-gcm">AES-GCM</option>
+              <option value="des-cbc">DES-CBC</option>
+              <option value="rc4">RC4</option>
+            </select>
+          </td>
+          <td>
+            <div class="download"><a href="/inspect/{{.ID}}">Lihat &amp; bandingkan</a><button type="button" data-stats>Statistik</button><div class="file-stats" hidden></div>
+              <a data-original href="/download/{{.ID}}/aes-gcm">Unduh file asli</a>
+              <a data-encrypted href="/download/{{.ID}}/aes-gcm/encrypted">Unduh file terenkripsi (.enc)</a>
+            </div>
+          </td>
+          <td>
+            <form method="post" class="delete-file" action="/delete/{{.ID}}">
+              {{template "csrf" $}}
+              <button class="link danger-text">Hapus</button>
+            </form>
+          </td>
+        </tr>
+        {{end}}</tbody>
+    </table>
+  </div>
+  {{else}}
+  <p>Belum ada berkas tersimpan.</p>
+  {{end}}</section>
+<script defer src="/assets/dashboard.js">
+</script><script defer src="/assets/inspect.js"></script>
+{{end}}

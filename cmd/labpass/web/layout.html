@@ -1,0 +1,110 @@
+{{define "layout"}}
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>
+      {{if eq .View "analytics"}}Analitik{{else if eq .View "dashboard"}}Berkas saya{{else}}Akun{{end}} Â· LabPass</title>
+    <link rel="stylesheet" href="/assets/portal.css">
+  <script defer src="/assets/forms.js"></script></head>
+  <body>
+    <header>
+      <div class="bar">
+        <a class="brand" href="/dashboard">LabPass</a>
+        {{if .User}}
+        <nav aria-label="Navigasi utama">
+          <a href="/dashboard" {{if eq .View "dashboard"}}aria-current="page"{{end}}>Berkas saya</a>
+          <a href="/analytics" {{if eq .View "analytics"}}aria-current="page"{{end}}>Analitik</a>
+          <a href="/profile" {{if eq .View "profile"}}aria-current="page"{{end}}>Profil</a>
+          <form method="post" action="/logout">
+            {{template "csrf" .}}
+            <button class="link">Keluar</button>
+          </form>
+        </nav>
+        {{end}}</div>
+    </header>
+    <main>
+      {{if eq .View "dashboard"}}{{template "dashboard" .}}{{else if eq .View "inspect"}}{{template "inspect" .}}{{else if eq .View "analytics"}}{{template "analytics" .}}{{else}}{{template "account" .}}{{end}}</main>
+  </body>
+</html>
+{{end}}
+{{define "csrf"}}
+<input type="hidden" name="csrf_token" value="{{.CSRF}}">
+{{end}}
+{{define "account"}}
+<section class="account panel"><p id="form-error" role="alert">{{.Error}}</p>
+  {{if eq .View "login"}}
+  <h1>Masuk</h1>
+  <p>Akses berkas pendaftaran laboratorium.</p>
+  <form method="post">
+    {{template "csrf" .}}
+    <label>Nama pengguna<input value="{{.Username}}" name="username" autocomplete="username" required>
+    </label>
+    <label>Kata sandi<input name="password" type="password" autocomplete="current-password" required>
+    </label>
+    <button class="primary">Masuk</button>
+  </form>
+  <a href="/register">Daftar akun</a>
+  {{else if eq .View "register"}}
+  <h1>Daftar akun</h1>
+  <form method="post">
+    {{template "csrf" .}}
+    <label>Nama pengguna<input value="{{.Username}}" name="username" required minlength="3" maxlength="32" autocomplete="username">
+    </label>
+    <small>Gunakan 3–32 huruf kecil, angka, titik, garis bawah, atau tanda hubung. Hindari 10 angka berurutan. Kata sandi minimal 12 karakter dan konfirmasi harus cocok.</small>
+    <label>Kata sandi<input name="password" type="password" minlength="12" autocomplete="new-password" required>
+    </label>
+    <label>Konfirmasi kata sandi<input name="password_confirm" type="password" minlength="12" autocomplete="new-password" required>
+    </label>
+    <p>Untuk pendaftaran akses lab, portal menyimpan nama, NRP, telepon, email, KTM, KRS, persetujuan tata tertib, serta foto atau video wajah dalam bentuk terenkripsi. Data wajah digunakan untuk pendaftaran ulang pada sistem pintu lab. Data dihapus setelah masa akses berakhir atau saat persetujuan ditarik. Untuk akses tanpa biometrik, hubungi asisten lab.</p>
+    <label class="check">
+      <input {{if .Age}}checked{{end}} name="age_confirmed" type="checkbox" value="yes" required>Saya berusia 18 tahun atau lebih.</label>
+    <label class="check">
+      <input {{if .Consent}}checked{{end}} name="consent" type="checkbox" value="yes" required>Saya menyetujui pemrosesan data di atas.</label>
+    <button class="primary">Daftar</button>
+  </form>
+  <a href="/login">Kembali ke halaman masuk</a>
+  {{else if eq .View "profile"}}
+  <h1>Profil saya</h1>
+  <form method="post">
+    {{template "csrf" .}}
+    <label>Nama lengkap<input name="name" value="{{.Profile.name}}" required>
+    </label>
+    <label>NRP<input name="nrp" value="{{.Profile.nrp}}" pattern="[0-9]{10}" required>
+    </label>
+    <label>Telepon<input type="tel" name="phone" value="{{.Profile.phone}}" required>
+    </label>
+    <label>Email<input type="email" name="email" value="{{.Profile.email}}" required>
+    </label>
+    <button class="primary">Simpan profil</button>
+  </form>
+  <div class="actions">
+    {{if .Profile.name}}<form method="get" action="/profile/encrypted"><label>Algoritma <select name="cipher"><option>aes-gcm</option><option>des-cbc</option><option>rc4</option></select></label><button>Unduh profil terenkripsi</button></form>{{else}}<p>Simpan profil untuk mengunduh salinan terenkripsi.</p>{{end}}<a href="/change-password">Ganti kata sandi</a>
+    <a href="/withdraw-consent">Tarik persetujuan</a>
+  </div>
+  {{else if eq .View "change-password"}}
+  <h1>Ganti kata sandi</h1>
+  <form method="post">
+    {{template "csrf" .}}
+    <label>Kata sandi saat ini<input type="password" name="old_password" autocomplete="current-password" required>
+    </label>
+    <label>Kata sandi baru<input type="password" name="new_password" minlength="12" autocomplete="new-password" required>
+    </label>
+    <label>Konfirmasi kata sandi baru<input type="password" name="new_password_confirm" minlength="12" autocomplete="new-password" required>
+    </label>
+    <button class="primary">Simpan kata sandi</button>
+  </form>
+  {{else}}
+  <h1>Tarik persetujuan</h1>
+  <p>Akun, profil, seluruh berkas, dan statistik berkas Anda akan dihapus. Tindakan ini permanen.</p>
+  <form method="post">
+    {{template "csrf" .}}
+    <label>Konfirmasi kata sandi<input name="password" type="password" autocomplete="current-password" required>
+    </label>
+    <button class="danger">Tarik persetujuan dan hapus data</button>
+  </form>
+  <a href="/profile">Kembali ke profil</a>
+  {{end}}
+</section>
+{{end}}

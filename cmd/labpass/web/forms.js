@@ -17,7 +17,7 @@ if(accountForm && ['/login','/register'].includes(location.pathname)){
  }
  accountForm.onsubmit=async event=>{
   event.preventDefault();const alert=document.querySelector('#form-error');
-  try{const response=await fetch(location.pathname,{method:'POST',body:new URLSearchParams(new FormData(accountForm))});
+  try{const response=await fetch(location.pathname,{method:'POST',headers:{'X-Requested-With':'fetch'},body:new URLSearchParams(new FormData(accountForm))});
    if(response.redirected){location.assign(response.url);return;}
    const doc=new DOMParser().parseFromString(await response.text(),'text/html');
    alert.textContent=doc.querySelector('#form-error')?.textContent||'Formulir gagal dikirim. Muat ulang dan coba lagi.';

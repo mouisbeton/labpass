@@ -5,7 +5,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>
-      {{if eq .View "analytics"}}Analitik{{else if eq .View "dashboard"}}Berkas saya{{else}}Akun{{end}} · LabPass</title>
+      {{if eq .View "analytics"}}Analitik{{else if eq .View "dashboard"}}Berkas saya{{else if eq .View "notice"}}Pemberitahuan{{else}}Akun{{end}} · LabPass</title>
     <link rel="stylesheet" href="/assets/portal.css">
   <script defer src="/assets/forms.js"></script></head>
   <body>
@@ -25,12 +25,20 @@
         {{end}}</div>
     </header>
     <main>
-      {{if eq .View "dashboard"}}{{template "dashboard" .}}{{else if eq .View "inspect"}}{{template "inspect" .}}{{else if eq .View "analytics"}}{{template "analytics" .}}{{else}}{{template "account" .}}{{end}}</main>
+      {{with .Flash}}<p class="flash" role="status">{{.}}</p>{{end}}
+      {{if eq .View "dashboard"}}{{template "dashboard" .}}{{else if eq .View "inspect"}}{{template "inspect" .}}{{else if eq .View "analytics"}}{{template "analytics" .}}{{else if eq .View "notice"}}{{template "notice" .}}{{else}}{{template "account" .}}{{end}}</main>
   </body>
 </html>
 {{end}}
 {{define "csrf"}}
 <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+{{end}}
+{{define "notice"}}
+<section class="account panel">
+  <h1>Permintaan tidak dapat diproses</h1>
+  <p id="form-error" role="alert">{{.Error}}</p>
+  <a href="/dashboard">Kembali ke Berkas saya</a>
+</section>
 {{end}}
 {{define "account"}}
 <section class="account panel"><p id="form-error" role="alert">{{.Error}}</p>
@@ -52,12 +60,12 @@
     {{template "csrf" .}}
     <label>Nama pengguna<input value="{{.Username}}" name="username" required minlength="3" maxlength="32" autocomplete="username">
     </label>
-    <small>Gunakan 3�32 huruf kecil, angka, titik, garis bawah, atau tanda hubung. Hindari 10 angka berurutan. Kata sandi minimal 12 karakter dan konfirmasi harus cocok.</small>
+    <small>Gunakan 3–32 huruf kecil, angka, titik, garis bawah, atau tanda hubung. Hindari 10 angka berurutan. Kata sandi minimal 12 karakter dan konfirmasi harus cocok.</small>
     <label>Kata sandi<input name="password" type="password" minlength="12" autocomplete="new-password" required>
     </label>
     <label>Konfirmasi kata sandi<input name="password_confirm" type="password" minlength="12" autocomplete="new-password" required>
     </label>
-    <p>Untuk pendaftaran akses lab, portal menyimpan nama, NRP, telepon, email, KTM, KRS, persetujuan tata tertib, serta foto atau video wajah dalam bentuk terenkripsi. Data wajah digunakan untuk pendaftaran ulang pada sistem pintu lab. Data dihapus setelah masa akses berakhir atau saat persetujuan ditarik. Untuk akses tanpa biometrik, hubungi asisten lab.</p>
+    <p>{{.ConsentText}}</p>
     <label class="check">
       <input {{if .Age}}checked{{end}} name="age_confirmed" type="checkbox" value="yes" required>Saya berusia 18 tahun atau lebih.</label>
     <label class="check">

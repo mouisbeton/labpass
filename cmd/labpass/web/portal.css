@@ -335,7 +335,8 @@ progress {
 
 .download {position:relative}
 .file-stats {background:white;color:#18392e;border:1px solid #b9cabd;border-radius:6px;padding:.6rem;box-shadow:0 4px 10px #162b1722}
-#form-error:not(:empty){color:#992727}
+#form-error:not(:empty){color:#992727;white-space:pre-line}
+.flash{background:#e3efe6;border:1px solid #b9cabd;border-radius:8px;padding:.7rem 1rem;margin:1rem 0}
 
 .file-stats[popover]{position:fixed;inset:auto;margin:0;width:min(340px,92vw);z-index:5}
 

@@ -127,6 +127,7 @@ func (s *server) upload(w http.ResponseWriter, r *http.Request, u identity) erro
 	if _, err = s.saveFile(u, meta, source, data); err != nil {
 		return err
 	}
+	flash(w, r, "Berkas dienkripsi dan disimpan dengan 3 algoritma (AES-GCM, DES-CBC, RC4).")
 	return redirect(w, r, "/dashboard")
 }
 func (s *server) download(w http.ResponseWriter, r *http.Request, u identity) error {
@@ -192,5 +193,6 @@ func (s *server) deleteItem(w http.ResponseWriter, r *http.Request, u identity) 
 	if err := s.remove(u.User, r.PathValue("id")); err != nil {
 		return err
 	}
+	flash(w, r, "Berkas beserta ketiga salinannya telah dihapus.")
 	return redirect(w, r, "/dashboard")
 }

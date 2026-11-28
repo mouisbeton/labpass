@@ -18,6 +18,34 @@ var usernameRE = regexp.MustCompile("^[a-z0-9_.-]{3,32}$")
 var nrpPart = regexp.MustCompile("[0-9]{10}")
 var nrpRE = regexp.MustCompile("^[0-9]{10}$")
 
+// Every consent text ever shown stays here, so the version stored with a consent can always be
+// matched to the exact words the student agreed to (UU PDP: proof of consent).
+const consentVersion = "v2"
+
+var consentTexts = map[string]string{
+	"v1": "I consent to the processing of the following data for registering access to the " +
+		"Informatics Lab door system using facial recognition: name, NRP, phone number, email, " +
+		"student ID scan, course registration (KRS), signed lab rules document, and facial video.\n" +
+		"Facial video is biometric data (specific personal data) and is used only for " +
+		"facial re-registration in the lab door system.\n" +
+		"All data is stored in encrypted form and automatically deleted when my lab access period ends.\n" +
+		"I may withdraw this consent at any time; all my data will be deleted.\n" +
+		"If I do not wish to use biometric data, I may request access through a lab assistant.",
+	"v2": "Untuk pendaftaran akses lab, portal menyimpan nama, NRP, telepon, email, KTM, KRS, " +
+		"persetujuan tata tertib, serta foto atau video wajah dalam bentuk terenkripsi. Data wajah " +
+		"digunakan untuk pendaftaran ulang pada sistem pintu lab. Data dihapus setelah masa akses " +
+		"berakhir atau saat persetujuan ditarik. Untuk akses tanpa biometrik, hubungi asisten lab.",
+}
+
+// verify words its error for the login form; logged-in forms need their own message.
+func reword(err error, message string) error {
+	var p problem
+	if errors.As(err, &p) {
+		return problem{p.status, message}
+	}
+	return err
+}
+
 func semesterEnd(now time.Time) string {
 	year, month := now.Year(), time.January
 	if now.Month() >= 2 && now.Month() <= 7 {
@@ -60,14 +88,19 @@ func (s *server) account(w http.ResponseWriter, r *http.Request, u identity) err
 	pass := r.PostForm.Get("password")
 	switch view {
 	case "register":
+		// Collect every problem, so the student can fix them all at once.
+		var problems []string
 		if !usernameRE.MatchString(name) || nrpPart.MatchString(name) {
-			return bad("Nama pengguna harus 3–32 karakter (a–z, angka, titik, garis bawah, tanda hubung) dan bebas NRP.")
+			problems = append(problems, "Nama pengguna harus 3–32 karakter (a–z, angka, titik, garis bawah, tanda hubung) dan bebas NRP.")
 		}
 		if !passwordOK(pass, r.PostForm.Get("password_confirm")) {
-			return bad("Kata sandi minimal 12 karakter dan konfirmasi harus cocok.")
+			problems = append(problems, "Kata sandi minimal 12 karakter dan konfirmasi harus cocok.")
 		}
 		if field(r, "consent") != "yes" || field(r, "age_confirmed") != "yes" {
-			return bad("Konfirmasi usia 18+ dan persetujuan diperlukan.")
+			problems = append(problems, "Konfirmasi usia 18+ dan persetujuan diperlukan.")
+		}
+		if len(problems) > 0 {
+			return bad(strings.Join(problems, "\n"))
 		}
 		salt := lac.Random(16)
 		login, key := lac.Derive(pass, salt)
@@ -85,12 +118,13 @@ func (s *server) account(w http.ResponseWriter, r *http.Request, u identity) err
 			if n == 0 {
 				return bad("Nama pengguna sudah digunakan.")
 			}
-			_, err = tx.Exec("INSERT INTO consents(user_id,version,agreed_at,age_confirmed) VALUES(?,'v2',?,1)", user, time.Now().UTC().Format(time.RFC3339))
+			_, err = tx.Exec("INSERT INTO consents(user_id,version,agreed_at,age_confirmed) VALUES(?,?,?,1)", user, consentVersion, time.Now().UTC().Format(time.RFC3339))
 			return err
 		})
 		if err != nil {
 			return err
 		}
+		flash(w, r, "Akun berhasil dibuat. Silakan masuk.")
 		return redirect(w, r, "/login")
 	case "login":
 		var user string
@@ -112,20 +146,22 @@ func (s *server) account(w http.ResponseWriter, r *http.Request, u identity) err
 		s.mu.Lock()
 		s.expire(cookie(r, "labpass_sid"))
 		s.mu.Unlock()
+		flash(w, r, "Anda telah keluar.")
 	case "withdraw-consent":
 		verified, err := s.verify(u.User, pass)
 		if err != nil {
-			return err
+			return reword(err, "Kata sandi salah. Tidak ada data yang dihapus.")
 		}
 		clear(verified.Key)
 		if err = s.remove(u.User, ""); err != nil {
 			return err
 		}
 		s.revoke(u.User)
+		flash(w, r, "Persetujuan ditarik dan seluruh data Anda telah dihapus.")
 	case "change-password":
 		verified, err := s.verify(u.User, r.PostForm.Get("old_password"))
 		if err != nil {
-			return err
+			return reword(err, "Kata sandi saat ini salah.")
 		}
 		defer clear(verified.Key)
 		next := r.PostForm.Get("new_password")
@@ -147,6 +183,7 @@ func (s *server) account(w http.ResponseWriter, r *http.Request, u identity) err
 		}
 		s.revoke(u.User)
 		s.start(w, r, identity{u.User, key})
+		flash(w, r, "Kata sandi berhasil diganti.")
 		return redirect(w, r, "/dashboard")
 	}
 	setCookie(w, r, "labpass_sid", "", -1)
@@ -225,5 +262,6 @@ func (s *server) profile(w http.ResponseWriter, r *http.Request, u identity) err
 	if err = s.transaction(func(tx *sql.Tx) error { return saveRecord(tx, u, "profile", raw) }); err != nil {
 		return err
 	}
+	flash(w, r, "Data pribadi dienkripsi dan disimpan.")
 	return redirect(w, r, "/dashboard")
 }

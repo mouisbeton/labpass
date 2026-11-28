@@ -24,8 +24,12 @@ const MaxSize = 100 * Chunk
 
 var AppCiphers = [...]string{"aes-gcm", "des-cbc", "rc4"}
 var ErrIntegrity = errors.New("integritas berkas atau kunci tidak valid")
+var errKeySize = errors.New("kunci dan rahasia harus 32 byte")
+var errContext = errors.New("konteks tidak boleh kosong")
 
 type Context struct{ User, Item, Cipher string }
+
+func (c Context) valid() bool { return c.User != "" && c.Item != "" && c.Cipher != "" }
 
 func Random(n int) []byte {
 	b := make([]byte, n)
@@ -42,6 +46,9 @@ func expand(secret, salt, info []byte, n int) []byte {
 	return out
 }
 func Derive(password string, salt []byte) (login, kek []byte) {
+	if len(salt) < 16 {
+		panic("salt minimal 16 byte")
+	}
 	master := argon2.IDKey([]byte(norm.NFC.String(password)), salt, 3, 65536, 4, 32)
 	defer clear(master)
 	return expand(master, nil, []byte("labaccess/login"), 32), expand(master, nil, []byte("labaccess/kek"), 32)
@@ -62,6 +69,12 @@ func gcm(key []byte) (cipher.AEAD, error) {
 	return cipher.NewGCM(block)
 }
 func Wrap(kek, secret []byte, c Context) ([]byte, error) {
+	if len(kek) != 32 || len(secret) != 32 {
+		return nil, errKeySize
+	}
+	if !c.valid() {
+		return nil, errContext
+	}
 	a, err := gcm(kek)
 	if err != nil {
 		return nil, err
@@ -70,6 +83,12 @@ func Wrap(kek, secret []byte, c Context) ([]byte, error) {
 	return a.Seal(nonce, nonce, secret, c.bytes()), nil
 }
 func Unwrap(kek, wrapped []byte, c Context) ([]byte, error) {
+	if len(kek) != 32 {
+		return nil, errKeySize
+	}
+	if !c.valid() {
+		return nil, errContext
+	}
 	if len(wrapped) != 60 {
 		return nil, ErrIntegrity
 	}
@@ -77,7 +96,11 @@ func Unwrap(kek, wrapped []byte, c Context) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return a.Open(nil, wrapped[:12], wrapped[12:], c.bytes())
+	secret, err := a.Open(nil, wrapped[:12], wrapped[12:], c.bytes())
+	if err != nil {
+		return nil, ErrIntegrity
+	}
+	return secret, nil
 }
 
 type codec struct {
@@ -87,6 +110,12 @@ type codec struct {
 }
 
 func newCodec(c Context, secret, salt []byte) (*codec, error) {
+	if len(secret) != 32 {
+		return nil, errKeySize
+	}
+	if !c.valid() {
+		return nil, errContext
+	}
 	x := &codec{name: c.Cipher, secret: secret, salt: salt, context: c.bytes()}
 	switch x.name {
 	case "aes-gcm":
@@ -112,12 +141,15 @@ func (x *codec) keys(index uint32) ([]byte, []byte) {
 	material := expand(x.secret, x.salt, binary.BigEndian.AppendUint64(info, uint64(index)), n+32)
 	return material[:n], material[n:]
 }
-func blockFor(name string, key []byte) (cipher.Block, error) {
+
+// A variable so tests can prove CBC decryption never starts before the HMAC check.
+var blockFor = func(name string, key []byte) (cipher.Block, error) {
 	if name == "des-cbc" {
 		return des.NewCipher(key)
 	}
 	return aes.NewCipher(key)
 }
+
 func streamXOR(key, data []byte) ([]byte, error) {
 	s, err := rc4.NewCipher(key)
 	if err != nil {

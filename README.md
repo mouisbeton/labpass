@@ -55,6 +55,10 @@ Tes kamera dan dashboard tersedia di `tests/browser/camera.cjs`. Siapkan Node.js
 
 Kode Flask dan tes Python terdahulu tersimpan di riwayat git repositori ini, sampai commit `8eceb23` (`git checkout 8eceb23`). Hasil pengukuran Python terdahulu ada di `bench/results`.
 
+## Benchmark
+
+Untuk mengukur ulang dengan kode enkripsi Go yang dipakai aplikasi, jalankan `go run ./cmd/bench` dari root repositori (1 KiB sampai 100 MiB, 10 kali, median). Hasilnya (CSV, `tables.md`, dan `cipher_speed.svg`) menimpa `bench/results`. Gunakan `go run ./cmd/bench -quick` untuk uji cepat; hasilnya masuk ke `bench/results/raw` dan tidak di-commit.
+
 ## Anggota kelompok
 
 1. Uwais Ahmad                      (5025241103)

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"embed"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"flag"
@@ -82,11 +83,27 @@ func (s *server) render(w http.ResponseWriter, r *http.Request, view string, p p
 	}
 	p["CSRF"] = s.token(r, nonce)
 	p["View"] = view
+	if view == "register" {
+		p["ConsentText"] = consentTexts[consentVersion]
+	}
+	// forms.js follows redirects with fetch before it loads the page; leave the message for that load.
+	if r.Header.Get("X-Requested-With") != "fetch" {
+		if raw, err := base64.RawURLEncoding.DecodeString(cookie(r, "labpass_flash")); err == nil && len(raw) > 0 {
+			p["Flash"] = string(raw)
+			setCookie(w, r, "labpass_flash", "", -1)
+		}
+	}
 	if status, ok := p["Status"].(int); ok {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(status)
 	}
 	return s.tpl.ExecuteTemplate(w, "layout", p)
+}
+
+// flash shows a one-time message on the next page, like Flask's flash(). It never holds
+// filenames or other personal data, because cookies are not encrypted.
+func flash(w http.ResponseWriter, r *http.Request, message string) {
+	setCookie(w, r, "labpass_flash", base64.RawURLEncoding.EncodeToString([]byte(message)), 60)
 }
 func (s *server) csrf(r *http.Request, value string) error {
 	nonce := cookie(r, "labpass_nonce")
@@ -169,6 +186,7 @@ func (s *server) route(fn handler, private bool) http.HandlerFunc {
 				defer clear(u.Key)
 			}
 			if u.User == "" {
+				flash(w, r, "Silakan masuk terlebih dahulu.")
 				http.Redirect(w, r, "/login", 303)
 				return
 			}
@@ -176,6 +194,7 @@ func (s *server) route(fn handler, private bool) http.HandlerFunc {
 			if err := s.db.QueryRow("SELECT 1 FROM users WHERE id=? AND access_until>=?", u.User, time.Now().Format(time.DateOnly)).Scan(&exists); err != nil {
 				if errors.Is(err, sql.ErrNoRows) {
 					s.revoke(u.User)
+					flash(w, r, "Masa akses Anda sudah habis.")
 					http.Redirect(w, r, "/login", 303)
 				} else {
 					http.Error(w, "Database tidak tersedia.", 500)
@@ -197,14 +216,14 @@ func (s *server) route(fn handler, private bool) http.HandlerFunc {
 		if err := fn(w, r, u); err != nil {
 			var p problem
 			switch {
+			case errors.As(err, &p) && accountForm(r.URL.Path):
+				// Show the same form again with the error, keeping what the user typed (except passwords).
+				_ = s.render(w, r, strings.TrimPrefix(r.URL.Path, "/"), page{"Error": p.message, "Status": p.status, "User": u.User, "Username": field(r, "username"), "Age": field(r, "age_confirmed") == "yes", "Consent": field(r, "consent") == "yes", "Profile": submittedProfile(r)})
 			case errors.As(err, &p):
-				if r.URL.Path == "/login" || r.URL.Path == "/register" {
-					_ = s.render(w, r, strings.TrimPrefix(r.URL.Path, "/"), page{"Error": p.message, "Status": p.status, "Username": field(r, "username"), "Age": field(r, "age_confirmed") == "yes", "Consent": field(r, "consent") == "yes"})
-				} else {
-					http.Error(w, p.message, p.status)
-				}
+				// Status stays (for example 422 for a copy that fails verification); the page explains why.
+				_ = s.render(w, r, "notice", page{"Error": p.message, "Status": p.status, "User": u.User})
 			case errors.Is(err, sql.ErrNoRows), errors.Is(err, os.ErrNotExist):
-				http.Error(w, "Berkas tidak ditemukan.", 404)
+				_ = s.render(w, r, "notice", page{"Error": "Berkas tidak ditemukan.", "Status": 404, "User": u.User})
 			default:
 				log.Printf("%s: %v", r.URL.Path, err)
 				http.Error(w, "Permintaan gagal diproses.", 500)
@@ -274,3 +293,13 @@ func redirect(w http.ResponseWriter, r *http.Request, path string) error {
 	return nil
 }
 func field(r *http.Request, name string) string { return strings.TrimSpace(r.PostForm.Get(name)) }
+func accountForm(path string) bool {
+	switch path {
+	case "/login", "/register", "/profile", "/change-password", "/withdraw-consent":
+		return true
+	}
+	return false
+}
+func submittedProfile(r *http.Request) map[string]string {
+	return map[string]string{"name": field(r, "name"), "nrp": field(r, "nrp"), "phone": field(r, "phone"), "email": field(r, "email")}
+}

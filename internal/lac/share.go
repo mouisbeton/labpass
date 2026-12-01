@@ -187,7 +187,6 @@ func EncryptShareKey(publicDER, shareKey []byte, shareID string) (string, error)
 	return sharePrefix + base64.RawURLEncoding.EncodeToString(append(raw, encrypted...)), nil
 }
 
-
 func DecryptShareKey(priv *rsa.PrivateKey, token string) (string, []byte, error) {
 	if len(token) > 4096 {
 		return "", nil, ErrIntegrity

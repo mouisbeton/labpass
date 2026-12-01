@@ -1,2 +1,33 @@
-{{define "inspect"}}<h1>{{.Meta.Filename}}</h1><section class="panel"><h2>{{if .Photo}}Foto asli{{else}}Isi asli{{end}}</h2><div id="original" data-url="/download/{{.ID}}/aes-gcm" data-name="{{.Meta.Filename}}"></div><a href="/download/{{.ID}}/aes-gcm">Unduh file asli</a></section>
-<section class="panel"><h2>Isi terenkripsi</h2><p>{{if .Different}}Ketiga salinan berbeda.{{else}}Ada salinan dengan hash yang sama.{{end}} Setiap salinan berasal dari berkas asli yang sama dan memakai rahasia acak tersendiri.</p>{{if .Photo}}<p>Visualisasi byte terenkripsi � Setiap piksel mewakili satu byte payload, dari hitam (0) hingga putih (255). Sel transparan menandai akhir data.</p>{{end}}<div {{if .Photo}}class="photo-rasters"{{end}}>{{range .Panels}}<article><h3>{{.Name}}</h3><p>{{.Size}} byte · SHA-256 <code>{{.Hash}}</code></p>{{if $.Photo}}<img width="1024" class="payload-image" alt="Visualisasi byte terenkripsi {{.Name}}" src="/inspect/{{$.ID}}/{{.Name}}/raster.png"><p>Payload {{.Payload}} byte</p>{{else}}<p>Sampel payload <code>{{.Sample}}</code></p>{{end}}<a href="/download/{{$.ID}}/{{.Name}}/encrypted">Unduh .enc</a></article>{{end}}</div></section><script defer src="/assets/inspect.js"></script>{{end}}
+{{define "inspect"}}
+<h1>{{.Name}}</h1>
+<section class="panel">
+  <h2>{{if .Photo}}Foto asli{{else}}Isi asli{{end}}</h2>
+  {{template "original-preview" .}}
+  <a href="{{.URL}}">Unduh file asli</a>
+</section>
+<section class="panel">
+  <h2>Isi terenkripsi</h2>
+  <p>{{if .Different}}Ketiga salinan berbeda.{{else}}Ada salinan dengan hash yang sama.{{end}} Setiap salinan berasal dari berkas asli yang sama dan memakai rahasia acak tersendiri.</p>
+  {{if .Photo}}<p>Visualisasi byte terenkripsi · Setiap piksel mewakili satu byte payload, dari hitam (0) hingga putih (255). Sel transparan menandai akhir data.</p>{{end}}
+  <div {{if .Photo}}class="photo-rasters"{{end}}>
+    {{range .Panels}}
+    <article>
+      <h3>{{.Name}}</h3>
+      <p>{{.Size}} byte · SHA-256 <code>{{.Hash}}</code></p>
+      {{if $.Photo}}
+      <img width="1024" class="payload-image" alt="Visualisasi byte terenkripsi {{.Name}}" src="/inspect/{{$.ID}}/{{.Name}}/raster.png">
+      <p>Payload {{.Payload}} byte</p>
+      {{else}}
+      <p>Sampel payload <code>{{.Sample}}</code></p>
+      {{end}}
+      <a href="/download/{{$.ID}}/{{.Name}}/encrypted">Unduh .enc</a>
+    </article>
+    {{end}}
+  </div>
+</section>
+<script defer src="/assets/inspect.js"></script>
+{{end}}
+
+{{define "original-preview"}}
+<div id="original" data-url="{{.URL}}" data-name="{{.Name}}"></div>
+{{end}}

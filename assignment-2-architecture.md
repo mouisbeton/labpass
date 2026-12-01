@@ -1,0 +1,9 @@
+# Assignment 2 — Arsitektur berbagi LabPass
+
+LabPass mengelola permintaan berbagi melalui route Go yang memakai sesi dan validasi CSRF. Pemohon memilih akun pemilik, item, dan tujuan. Katalog menampilkan label dan tanggal unggah. Pemilik meninjau nama asli, memilih sebagian atau seluruh item, lalu menetapkan akses selama 1, 7, atau 30 hari. Pembuatan permintaan dan setiap keputusan menyimpan perubahan beserta event dalam satu transaksi SQLite.
+
+Persetujuan menghasilkan kunci berbagi AES 256-bit. Kunci ini membungkus rahasia salinan AES-GCM dan, untuk berkas dengan metadata terenkripsi, rahasia metadatanya. Server menggunakan kembali blob berkas di disk dan record profil di SQLite. Enam tabel tambahan menyimpan pasangan kunci pengguna dengan kunci privat tersegel, permintaan, pilihan item, salinan kunci berbagi yang dibungkus KEK masing-masing pihak, grant, dan riwayat aktivitas. Relasi cascade membersihkan izin terkait ketika akun atau berkas dihapus.
+
+Server mengenkripsi kunci berbagi dengan RSA-3072 OAEP-SHA256 dan mengikat token ke ID permintaan. Pemilik menyalinnya untuk dikirim melalui WhatsApp atau email. Saat impor, server memeriksa identitas, masa berlaku, dan kesesuaian kunci dengan grant. Halaman item dan URL konten memeriksa izin secara mandiri. Server memverifikasi integritas dan mencatat akses konten untuk pemilik. Komponen Lihat & bandingkan memuat hasil dekripsi di browser, termasuk PDF melalui iframe dengan URL blob.
+
+Pencabutan menghapus grant, token, dan salinan kunci berbagi. Kedaluwarsa langsung menutup kedua URL, lalu pembersihan menghapus material akses. Perubahan profil mengakhiri izin untuk versi sebelumnya. Pencabutan menghentikan permintaan berikutnya ke LabPass. Pemohon tetap dapat menyimpan salinan yang sudah diterima atau merekam konten yang sudah tampil di perangkatnya.

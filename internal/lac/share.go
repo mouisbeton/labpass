@@ -11,6 +11,7 @@ import (
 	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
 	"strings"
@@ -154,4 +155,54 @@ func Fingerprint(pubDER []byte) string {
 		b.WriteString(h[i : i+4])
 	}
 	return b.String()
+}
+
+const (
+	sharePrefix  = "LABPASS-SHARE-1."
+	shareIDBytes = 16
+	shareKeySize = 32
+)
+
+// NewShareKey returns a fresh AES-256 key for a single approved request.
+func NewShareKey() []byte { return Random(shareKeySize) }
+
+// EncryptShareKey seals the key to the requester and binds it to the request ID.
+func EncryptShareKey(publicDER, shareKey []byte, shareID string) (string, error) {
+	raw, err := hex.DecodeString(shareID)
+	if err != nil || len(raw) != shareIDBytes || hex.EncodeToString(raw) != shareID || len(shareKey) != shareKeySize {
+		return "", ErrIntegrity
+	}
+	parsed, err := x509.ParsePKIXPublicKey(publicDER)
+	if err != nil {
+		return "", err
+	}
+	key, ok := parsed.(*rsa.PublicKey)
+	if !ok || key.N.BitLen() != RSABits {
+		return "", ErrIntegrity
+	}
+	encrypted, err := rsa.EncryptOAEP(sha256.New(), rand.Reader, key, shareKey, []byte("labpass/share/"+shareID))
+	if err != nil {
+		return "", err
+	}
+	return sharePrefix + base64.RawURLEncoding.EncodeToString(append(raw, encrypted...)), nil
+}
+
+// DecryptShareKey authenticates the canonical token and returns its ID and key.
+func DecryptShareKey(priv *rsa.PrivateKey, token string) (string, []byte, error) {
+	encoded, ok := strings.CutPrefix(token, sharePrefix)
+	const tokenBytes = shareIDBytes + RSABits/8
+	if !ok || priv == nil || priv.N == nil || priv.N.BitLen() != RSABits || len(encoded) != base64.RawURLEncoding.EncodedLen(tokenBytes) {
+		return "", nil, ErrIntegrity
+	}
+	raw, err := base64.RawURLEncoding.Strict().DecodeString(encoded)
+	if err != nil || len(raw) != tokenBytes || base64.RawURLEncoding.EncodeToString(raw) != encoded {
+		return "", nil, ErrIntegrity
+	}
+	id := hex.EncodeToString(raw[:shareIDBytes])
+	key, err := rsa.DecryptOAEP(sha256.New(), rand.Reader, priv, raw[shareIDBytes:], []byte("labpass/share/"+id))
+	if err != nil || len(key) != shareKeySize {
+		clear(key)
+		return "", nil, ErrIntegrity
+	}
+	return id, key, nil
 }

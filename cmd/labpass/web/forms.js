@@ -1,4 +1,11 @@
 "use strict";
+const consentDialog = document.querySelector("#consent-dialog");
+if (consentDialog) {
+ const openConsent = document.querySelector("#open-consent");
+ openConsent.addEventListener("click", () => consentDialog.showModal());
+ consentDialog.querySelector("#close-consent").addEventListener("click", () => consentDialog.close());
+ consentDialog.addEventListener("close", () => openConsent.focus());
+}
 for(const input of document.querySelectorAll('input[type=password]')){
  const button=document.createElement('button');button.type='button';button.textContent='Lihat';
  button.setAttribute('aria-label','Lihat '+input.parentElement.textContent.trim());

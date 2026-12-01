@@ -74,7 +74,7 @@ function scatter(points){
  }
  for(const p of measured){
   const dot=svgNode(svg,"circle",{cx:85+580*p.Original/maxX,cy:235-192*rate(p)/maxY,r:5,fill:colors[p.Cipher],tabindex:0});
-  const desc=p.Name+" · "+bytes(p.Original)+" · "+names[p.Cipher]+" · "+fmt(p.NS/1000,3)+" µs · "+fmt(rate(p))+" MiB/s";
+  const desc=p.Name+" Â· "+bytes(p.Original)+" Â· "+names[p.Cipher]+" Â· "+fmt(p.NS/1000,3)+" Âµs Â· "+fmt(rate(p))+" MiB/s";
   svgNode(dot,"title",{},desc);dot.setAttribute("aria-label",desc);
  }
  table(el("points"),["Berkas","Algoritma","Ukuran asli","Kecepatan"],points.map(p=>[p.Name,names[p.Cipher],p.Original?bytes(p.Original):"Belum tersedia",p.NS>0?fmt(rate(p))+" MiB/s":p.Original?"Belum terukur":"Waktu enkripsi belum tersedia"]));

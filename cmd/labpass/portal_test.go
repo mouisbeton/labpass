@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
@@ -308,5 +309,160 @@ func TestFailedUploadAndCleanupRecovery(t *testing.T) {
 	check(t, s.drain())
 	if _, err = os.Stat(path); !os.IsNotExist(err) {
 		t.Fatal("pending file still exists", err)
+	}
+}
+
+func TestShareApprovalImportAndRevocation(t *testing.T) {
+	s := fixture(t)
+	owner, requester, stranger := s.client(t), s.client(t), s.client(t)
+	owner.login("legacy.student", oldPass, 303)
+	for name, b := range map[string]browser{"share.requester": requester, "share.stranger": stranger} {
+		b.post("/register", "/register", url.Values{"username": {name}, "password": {oldPass}, "password_confirm": {oldPass}, "consent": {"yes"}, "age_confirmed": {"yes"}}, 303)
+		b.login(name, oldPass, 303)
+	}
+	var ownerID, item string
+	check(t, s.db.QueryRow("SELECT user_id,id FROM items").Scan(&ownerID, &item))
+	ownerIdentity, err := s.verify(ownerID, oldPass)
+	check(t, err)
+	excluded, err := s.saveFile(ownerIdentity, fileMeta{Filename: "excluded.txt", MIME: "text/plain"}, "upload", []byte("excluded"))
+	check(t, err)
+	capture, err := s.saveFile(ownerIdentity, fileMeta{Filename: "face.jpg", MIME: "image/jpeg"}, "photo", []byte("capture fixture"))
+	clear(ownerIdentity.Key)
+	check(t, err)
+	picker := "/shares/new?owner=legacy.student"
+	requester.get("/shares/new?owner=missing.user", 404)
+	if page := requester.get(picker, 200); !bytes.Contains(page, []byte(item)) || bytes.Contains(page, []byte("legacy.txt")) || bytes.Contains(page, []byte(capture)) {
+		t.Fatal("request catalogue exposes a private name or omits the item")
+	}
+	requester.post(picker, "/shares", url.Values{"owner": {"legacy.student"}, "items": {capture}, "purpose": {"Data wajah"}}, 400)
+	requester.post(picker, "/shares", url.Values{"owner": {"legacy.student"}, "purpose": {"Tanpa item"}}, 400)
+	requester.post(picker, "/shares", url.Values{"owner": {"legacy.student"}, "items": {item}}, 400)
+	requester.post("/shares/new", "/shares", url.Values{"owner": {"share.requester"}, "items": {"profile"}, "purpose": {"self"}}, 400)
+	for i := 0; i < 3; i++ {
+		requester.post(picker, "/shares", url.Values{"owner": {"legacy.student"}, "items": {item, excluded, "profile"}, "purpose": {"Validasi KTM"}}, 303)
+	}
+	requester.post(picker, "/shares", url.Values{"owner": {"legacy.student"}, "items": {item}, "purpose": {"Lebih dari tiga"}}, 400)
+	var share string
+	check(t, s.db.QueryRow("SELECT id FROM share_requests LIMIT 1").Scan(&share))
+	detail := "/shares/" + share
+	content := detail + "/items/" + item + "/content"
+	owner.get("/shares", 200)
+	requester.get("/shares", 200)
+	requester.get(content, 404)
+	stranger.get(detail, 404)
+	if !bytes.Contains(owner.get(detail, 200), []byte("excluded.txt")) {
+		t.Fatal("owner review is missing the original filename")
+	}
+	approve := url.Values{"items": {item, "profile"}}
+	requester.post("/shares", detail+"/approve", approve, 404)
+	requester.post("/shares", detail+"/reject", url.Values{}, 404)
+	owner.post(detail, detail+"/approve", url.Values{"items": {item}, "days": {"2"}}, 400)
+	owner.post(detail, detail+"/approve", approve, 303)
+	var token string
+	var seconds int
+	check(t, s.db.QueryRow("SELECT token,expires_at-decided_at FROM share_requests WHERE id=?", share).Scan(&token, &seconds))
+	if seconds != 7*86400 {
+		t.Fatal("default access duration must be seven days")
+	}
+	if !bytes.Contains(owner.get(detail, 200), []byte(token)) || bytes.Contains(requester.get(detail, 200), []byte(token)) {
+		t.Fatal("token visibility must be restricted to the owner")
+	}
+	requester.get(content, 404)
+	stranger.post("/shares", "/shares/import", url.Values{"token": {token}}, 400)
+	mutated := "A"
+	if token[30] == 'A' {
+		mutated = "B"
+	}
+	requester.post("/shares", "/shares/import", url.Values{"token": {token[:30] + mutated + token[31:]}}, 400)
+	requester.post("/shares", "/shares/import", url.Values{"token": {token}}, 303)
+	requester.post("/shares", "/shares/import", url.Values{"token": {token}}, 303)
+	if bytes.Contains(requester.get(detail, 200), []byte(excluded)) {
+		t.Fatal("requester detail includes an unapproved item")
+	}
+	for _, suffix := range []string{"", "/content"} {
+		requester.get(detail+"/items/"+excluded+suffix, 404)
+		stranger.get(detail+"/items/"+item+suffix, 404)
+	}
+	requester.get(detail+"/items/"+item, 200)
+	if data := requester.get(content, 200); !bytes.Equal(data, owner.get("/download/"+item+"/aes-gcm", 200)) {
+		t.Fatal("shared bytes differ from original")
+	}
+	var requesterID string
+	var sealed, public []byte
+	check(t, s.db.QueryRow("SELECT user_id,private_sealed,public_key FROM user_keys JOIN users ON id=user_id WHERE username='share.requester'").Scan(&requesterID, &sealed, &public))
+	requesterIdentity, err := s.verify(requesterID, oldPass)
+	check(t, err)
+	private, err := lac.OpenPrivateKey(requesterIdentity.Key, sealed, requesterID, public)
+	clear(requesterIdentity.Key)
+	check(t, err)
+	privateDER, err := x509.MarshalPKCS8PrivateKey(private)
+	check(t, err)
+	defer clear(privateDER)
+	_, shareKey, err := lac.DecryptShareKey(private, token)
+	check(t, err)
+	defer clear(shareKey)
+	stored, err := os.ReadFile(filepath.Join(filepath.Dir(s.blobs), "labaccess.db"))
+	check(t, err)
+	for _, secret := range [][]byte{privateDER, shareKey, []byte("Mahasiswa Fixture")} {
+		if bytes.Contains(stored, secret) {
+			t.Fatal("SQLite contains plaintext sharing data")
+		}
+	}
+	profile := detail + "/items/profile/content"
+	if !bytes.Contains(requester.get(profile, 200), []byte("Mahasiswa Fixture")) {
+		t.Fatal("shared profile unreadable")
+	}
+	const next = "kata-sandi-berbagi-baru"
+	for _, b := range []browser{owner, requester} {
+		b.post("/change-password", "/change-password", url.Values{"old_password": {oldPass}, "new_password": {next}, "new_password_confirm": {next}}, 303)
+		requester.get(content, 200)
+	}
+	owner.post("/profile", "/profile", url.Values{"name": {"Nama Baru"}, "nrp": {"1234567890"}, "phone": {"08123456789"}, "email": {"student@example.com"}}, 303)
+	requester.get(detail+"/items/profile", 404)
+	requester.get(profile, 404)
+	var imports int
+	check(t, s.db.QueryRow("SELECT count(*) FROM share_events WHERE share_id=? AND action='imported'", share).Scan(&imports))
+	if imports != 1 || !bytes.Contains(owner.get(detail, 200), []byte("viewed")) {
+		t.Fatal("unexpected access log")
+	}
+	requester.post("/shares", detail+"/revoke", url.Values{}, 404)
+	owner.post(detail, detail+"/revoke", url.Values{}, 303)
+	requester.get(detail+"/items/"+item, 404)
+	requester.get(content, 404)
+	requester.post("/shares", "/shares/import", url.Values{"token": {token}}, 404)
+	var remaining int
+	check(t, s.db.QueryRow("SELECT count(*) FROM share_keys WHERE share_id=?", share).Scan(&remaining))
+	if remaining != 0 {
+		t.Fatal("revocation left wrapped keys")
+	}
+
+	pending, err := listStrings(s.db.Query("SELECT id FROM share_requests WHERE status='pending' ORDER BY id"))
+	check(t, err)
+	if len(pending) != 2 {
+		t.Fatal("expected two pending requests")
+	}
+	owner.post("/shares/"+pending[0], "/shares/"+pending[0]+"/reject", url.Values{}, 303)
+	if !bytes.Contains(requester.get("/shares/"+pending[0], 200), []byte("Ditolak")) {
+		t.Fatal("requester did not see the rejection")
+	}
+	expiryDetail := "/shares/" + pending[1]
+	owner.post(expiryDetail, expiryDetail+"/approve", url.Values{"items": {item}, "days": {"1"}}, 303)
+	check(t, s.db.QueryRow("SELECT token FROM share_requests WHERE id=?", pending[1]).Scan(&token))
+	requester.post("/shares", "/shares/import", url.Values{"token": {token}}, 303)
+	requester.get(expiryDetail+"/items/"+item+"/content", 200)
+	_, err = s.db.Exec("UPDATE share_requests SET expires_at=unixepoch() WHERE id=?", pending[1])
+	check(t, err)
+	requester.get(expiryDetail+"/items/"+item, 404)
+	requester.get(expiryDetail+"/items/"+item+"/content", 404)
+	check(t, s.cleanup())
+	var status string
+	check(t, s.db.QueryRow("SELECT status FROM share_requests WHERE id=?", pending[1]).Scan(&status))
+	if status != "expired" {
+		t.Fatal("cleanup did not expire the share")
+	}
+	owner.post("/withdraw-consent", "/withdraw-consent", url.Values{"password": {next}}, 303)
+	check(t, s.db.QueryRow("SELECT count(*) FROM share_requests").Scan(&remaining))
+	if remaining != 0 {
+		t.Fatal("consent withdrawal left shares")
 	}
 }

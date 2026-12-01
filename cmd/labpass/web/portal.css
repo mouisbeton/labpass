@@ -339,8 +339,26 @@ progress {
 .flash{background:#e3efe6;border:1px solid #b9cabd;border-radius:8px;padding:.7rem 1rem;margin:1rem 0}
 
 .file-stats[popover]{position:fixed;inset:auto;margin:0;width:min(340px,92vw);z-index:5}
+#consent-dialog {
+  width: min(36rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  border: 1px solid #b9cabd;
+  border-radius: 8px;
+  padding: 1.25rem;
+}
+#consent-dialog::backdrop { background: #162b1766; }
+#consent-title { margin-top: 0; }
+.consent-text { max-height: min(50dvh, 28rem); overflow: auto; margin-bottom: 1rem; }
+.consent-text p { margin: 0; white-space: pre-line; }
 
 .photo-rasters {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem}
 .photo-rasters article {min-width:0}
 .payload-image {width:100%;height:auto;display:block;image-rendering:pixelated}
 @media(max-width:700px){.photo-rasters{grid-template-columns:1fr}}
+
+.pdf-preview { width: 100%; height: 65vh; border: 0; }
+.share-fingerprint, .profile-comparison code { overflow-wrap: anywhere; }
+.file-stats[popover] { overflow: auto; }
+
+.profile-comparison-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 1rem; }

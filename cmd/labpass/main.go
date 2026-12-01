@@ -234,7 +234,7 @@ func (s *server) route(fn handler, private bool) http.HandlerFunc {
 func (s *server) routes() http.Handler {
 	m := http.NewServeMux()
 	assets, _ := fs.Sub(web, "web")
-	for _, name := range []string{"forms.js", "inspect.js", "portal.css", "dashboard.js", "analytics.js"} {
+	for _, name := range []string{"forms.js", "inspect.js", "portal.css", "dashboard.js", "analytics.js", "shares.js"} {
 		m.Handle("GET /assets/"+name, http.StripPrefix("/assets/", http.FileServer(http.FS(assets))))
 	}
 	for _, path := range []string{"/register", "/login", "/profile", "/change-password", "/withdraw-consent"} {
@@ -246,6 +246,12 @@ func (s *server) routes() http.Handler {
 		"GET /{$}": s.dashboard, "GET /dashboard": s.dashboard, "POST /upload": s.upload,
 		"GET /download/{id}/{cipher}": s.download, "GET /download/{id}/{cipher}/encrypted": s.download,
 		"POST /delete/{id}": s.deleteItem, "POST /logout": s.account,
+		"GET /shares": s.shareList, "GET /shares/new": s.shareNew, "POST /shares": s.shareCreate,
+		"GET /shares/{id}": s.shareDetail, "POST /shares/import": s.shareImport,
+		"POST /shares/{id}/approve":     s.shareDecision("approve"),
+		"POST /shares/{id}/reject":      s.shareDecision("reject"),
+		"POST /shares/{id}/revoke":      s.shareDecision("revoke"),
+		"GET /shares/{id}/items/{item}": s.shareView(false), "GET /shares/{id}/items/{item}/content": s.shareView(true),
 		"GET /analytics": s.analytics, "GET /analytics/data": s.analyticsData, "GET /inspect/{id}": s.inspect, "GET /inspect/{id}/{cipher}/raster.png": s.raster, "GET /profile/encrypted": s.profileBlob,
 	} {
 		m.HandleFunc(pattern, s.route(fn, true))

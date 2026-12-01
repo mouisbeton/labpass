@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/hmac"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -129,6 +130,9 @@ func (s *server) account(w http.ResponseWriter, r *http.Request, u identity) err
 			if n == 0 {
 				return bad("Nama pengguna sudah digunakan.")
 			}
+			if err = ensureShareIdentity(tx, identity{user, key}); err != nil {
+				return err
+			}
 			_, err = tx.Exec("INSERT INTO consents(user_id,version,agreed_at,age_confirmed) VALUES(?,?,?,1)", user, consentVersion, time.Now().UTC().Format(time.RFC3339))
 			return err
 		})
@@ -151,6 +155,14 @@ func (s *server) account(w http.ResponseWriter, r *http.Request, u identity) err
 			return err
 		}
 		defer clear(current.Key)
+		var exists int
+		err = s.db.QueryRow("SELECT 1 FROM user_keys WHERE user_id=?", current.User).Scan(&exists)
+		if errors.Is(err, sql.ErrNoRows) {
+			err = s.transaction(func(tx *sql.Tx) error { return ensureShareIdentity(tx, current) })
+		}
+		if err != nil {
+			return err
+		}
 		s.start(w, r, current)
 		return redirect(w, r, "/dashboard")
 	case "logout":
@@ -242,7 +254,7 @@ func rewrap(tx *sql.Tx, u identity, next []byte) error {
 			return err
 		}
 	}
-	return nil
+	return rewrapShareIdentity(tx, u, next)
 }
 func (s *server) profile(w http.ResponseWriter, r *http.Request, u identity) error {
 	data := map[string]string{}
@@ -254,7 +266,22 @@ func (s *server) profile(w http.ResponseWriter, r *http.Request, u identity) err
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
-		return s.render(w, r, "profile", page{"User": u.User, "Profile": data})
+		var panels []panel
+		if len(raw) > 0 {
+			for _, cipher := range lac.AppCiphers {
+				var sample []byte
+				var size int
+				err := s.db.QueryRow("SELECT length(blob),substr(blob,1,64) FROM records WHERE user_id=? AND record_id='profile' AND cipher=?", u.User, cipher).Scan(&size, &sample)
+				if errors.Is(err, sql.ErrNoRows) {
+					continue
+				}
+				if err != nil {
+					return err
+				}
+				panels = append(panels, panel{Name: cipher, Size: size, Sample: hex.EncodeToString(sample)})
+			}
+		}
+		return s.render(w, r, "profile", page{"User": u.User, "Profile": data, "ProfilePlainSize": len(raw), "ProfilePanels": panels})
 	}
 	for _, k := range []string{"name", "nrp", "phone", "email"} {
 		v := field(r, k)
@@ -270,7 +297,12 @@ func (s *server) profile(w http.ResponseWriter, r *http.Request, u identity) err
 	if err != nil {
 		return err
 	}
-	if err = s.transaction(func(tx *sql.Tx) error { return saveRecord(tx, u, "profile", raw) }); err != nil {
+	if err = s.transaction(func(tx *sql.Tx) error {
+		if _, err := tx.Exec("DELETE FROM share_items WHERE item_id='profile' AND share_id IN (SELECT id FROM share_requests WHERE owner_id=? AND status='approved')", u.User); err != nil {
+			return err
+		}
+		return saveRecord(tx, u, "profile", raw)
+	}); err != nil {
 		return err
 	}
 	flash(w, r, "Data pribadi dienkripsi dan disimpan.")

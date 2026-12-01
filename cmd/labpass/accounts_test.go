@@ -2,9 +2,13 @@ package main
 
 import (
 	"bytes"
+	"crypto/rsa"
+	"crypto/x509"
+	"errors"
 	"html/template"
 	"net/url"
 	"testing"
+	"time"
 
 	"labpass/internal/lac"
 )
@@ -203,6 +207,105 @@ func TestWithdrawAndCleanupRemoveShares(t *testing.T) {
 		})
 	}
 }
+
+func TestSigningKeyCreatedOnce(t *testing.T) {
+	s := fixture(t)
+	registerAndLogin(t, s, "sign.student")
+	registerAndLogin(t, s, "nosign.student")
+	id := userID(t, s, "sign.student")
+	u, err := s.verify(id, oldPass)
+	check(t, err)
+	defer clear(u.Key)
+
+	// 1. No key exists until the user confirms on the signing screen.
+	if _, err := loadSigningKey(s.db, u); !errors.Is(err, errNoSigningKey) {
+		t.Fatal("a signing key exists before the user confirmed:", err)
+	}
+
+	// 2. The first confirmation makes exactly one key and certificate.
+	first, err := s.createSigningKey(u)
+	check(t, err)
+	const stored = "SELECT public_key,private_sealed,cert_der,fingerprint FROM signing_keys WHERE user_id=?"
+	var public, sealed, cert []byte
+	var fingerprint string
+	check(t, s.db.QueryRow(stored, id).Scan(&public, &sealed, &cert, &fingerprint))
+
+	// 3. A second confirmation returns the stored key and changes nothing.
+	second, err := s.createSigningKey(u)
+	check(t, err)
+	var n int
+	check(t, s.db.QueryRow("SELECT count(*) FROM signing_keys WHERE user_id=?", id).Scan(&n))
+	var public2, sealed2, cert2 []byte
+	var fingerprint2 string
+	check(t, s.db.QueryRow(stored, id).Scan(&public2, &sealed2, &cert2, &fingerprint2))
+	if n != 1 || !bytes.Equal(public, public2) || !bytes.Equal(sealed, sealed2) || !bytes.Equal(cert, cert2) || fingerprint != fingerprint2 {
+		t.Fatal("a second confirmation replaced or duplicated the signing key")
+	}
+	if !bytes.Equal(first.Certificate, second.Certificate) {
+		t.Fatal("the two confirmations returned different certificates")
+	}
+
+	// 4. The stored key opens with the user's KEK and matches the stored public key.
+	loaded, err := loadSigningKey(s.db, u)
+	check(t, err)
+	loadedPublic, err := x509.MarshalPKIXPublicKey(&loaded.Private.PublicKey)
+	check(t, err)
+	if !bytes.Equal(loadedPublic, public) {
+		t.Fatal("the opened signing key does not match the stored public key")
+	}
+
+	// 5. The private key is never stored in the clear.
+	privateDER, err := x509.MarshalPKCS8PrivateKey(loaded.Private)
+	check(t, err)
+	defer clear(privateDER)
+	if bytes.Contains(sealed, privateDER) {
+		t.Fatal("the signing private key is stored in the clear")
+	}
+
+	// 6. Key separation: the signing key is not the A2 encryption key.
+	var encryptionPublic []byte
+	check(t, s.db.QueryRow("SELECT public_key FROM user_keys WHERE user_id=?", id).Scan(&encryptionPublic))
+	if bytes.Equal(encryptionPublic, public) {
+		t.Fatal("the signing key reuses the encryption key")
+	}
+
+	// 7. The certificate: subject is the username, valid until the end of access_until,
+	// for this key, self-signed, and the stored fingerprint is of the certificate.
+	c, err := x509.ParseCertificate(cert)
+	check(t, err)
+	if c.Subject.CommonName != "sign.student" {
+		t.Fatalf("certificate subject is %q, want sign.student", c.Subject.CommonName)
+	}
+	var until string
+	check(t, s.db.QueryRow("SELECT access_until FROM users WHERE id=?", id).Scan(&until))
+	if got := c.NotAfter.In(time.Local).Format(time.DateOnly); got != until {
+		t.Fatalf("certificate ends on %s, want %s", got, until)
+	}
+	if certPublic, ok := c.PublicKey.(*rsa.PublicKey); !ok || !certPublic.Equal(&loaded.Private.PublicKey) {
+		t.Fatal("the certificate is not for the signing key")
+	}
+	check(t, c.CheckSignature(c.SignatureAlgorithm, c.RawTBSCertificate, c.Signature))
+	if fingerprint != lac.Fingerprint(cert) {
+		t.Fatal("the stored fingerprint is not the certificate's")
+	}
+
+	// 8. A wrong KEK can't open the key.
+	if _, err := loadSigningKey(s.db, identity{id, lac.Random(32)}); err == nil {
+		t.Fatal("a wrong KEK opened the signing key")
+	}
+
+	// 9. Another user who never confirmed still has no key.
+	other := userID(t, s, "nosign.student")
+	otherIdentity, err := s.verify(other, oldPass)
+	check(t, err)
+	defer clear(otherIdentity.Key)
+	if _, err := loadSigningKey(s.db, otherIdentity); !errors.Is(err, errNoSigningKey) {
+		t.Fatal("a user who never confirmed has a signing key:", err)
+	}
+}
+
+
+// Helper Functions
 
 func registerAndLogin(t *testing.T, s *site, name string) browser {
 	t.Helper()

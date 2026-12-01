@@ -1,10 +1,49 @@
 "use strict";
+// The consent box can only be ticked after the full text was shown and scrolled to its end.
+// Without JavaScript the box works as before; the server still requires it either way.
 const consentDialog = document.querySelector("#consent-dialog");
 if (consentDialog) {
  const openConsent = document.querySelector("#open-consent");
- openConsent.addEventListener("click", () => consentDialog.showModal());
+ const box = document.querySelector("#consent-box");
+ const text = consentDialog.querySelector(".consent-text");
+ const accept = consentDialog.querySelector("#accept-consent");
+ const progress = consentDialog.querySelector("#consent-progress");
+ const hint = document.querySelector("#consent-hint");
+ // A page re-rendered after an error keeps the box ticked: that reader already got through.
+ let read = box.checked;
+ const lock = () => {
+  box.setAttribute("aria-disabled", String(!read));
+  accept.disabled = !read;
+ };
+ const unlock = () => {
+  if (read) return;
+  read = true;
+  lock();
+  progress.textContent = "Anda sudah membaca seluruh ketentuan.";
+  hint.textContent = "Ketentuan sudah dibaca.";
+ };
+ const atEnd = () => text.scrollTop + text.clientHeight >= text.scrollHeight - 4;
+ const open = () => {
+  consentDialog.showModal();
+  // Text short enough to fit has nothing left to scroll.
+  if (atEnd()) unlock();
+ };
+ lock();
+ openConsent.addEventListener("click", open);
+ text.addEventListener("scroll", () => { if (atEnd()) unlock(); });
+ // Ticking before reading opens the text instead.
+ box.addEventListener("click", event => {
+  if (!read) {
+   event.preventDefault();
+   open();
+  }
+ });
+ accept.addEventListener("click", () => {
+  box.checked = true;
+  consentDialog.close();
+ });
  consentDialog.querySelector("#close-consent").addEventListener("click", () => consentDialog.close());
- consentDialog.addEventListener("close", () => openConsent.focus());
+ consentDialog.addEventListener("close", () => (box.checked ? box : openConsent).focus());
 }
 // Ask before logging out. Without JavaScript the form still logs out directly.
 const logoutForm = document.querySelector("#logout-form");

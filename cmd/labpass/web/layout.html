@@ -78,15 +78,22 @@
     </label>
     <label class="check">
       <input {{if .Age}}checked{{end}} name="age_confirmed" type="checkbox" value="yes" required>Saya berusia 18 tahun atau lebih.</label>
+    <div class="consent-gate">
+      <button class="text-link" id="open-consent" type="button" aria-haspopup="dialog">Baca syarat dan ketentuan</button>
+      <small id="consent-hint">Baca sampai selesai sebelum menyetujui.</small>
+    </div>
     <label class="check">
-      <input {{if .Consent}}checked{{end}} name="consent" type="checkbox" value="yes" required>Saya menyetujui pemrosesan data sesuai syarat dan ketentuan.</label>
-    <button class="link" id="open-consent" type="button" aria-haspopup="dialog">Baca selengkapnya</button>
+      <input {{if .Consent}}checked{{end}} id="consent-box" name="consent" type="checkbox" value="yes" required aria-describedby="consent-hint">Saya telah membaca dan menyetujui syarat dan ketentuan.</label>
     <button class="primary">Daftar</button>
   </form>
   <dialog id="consent-dialog" aria-labelledby="consent-title">
     <h2 id="consent-title" tabindex="-1" autofocus>Syarat dan ketentuan</h2>
     <div class="consent-text" tabindex="0"><p>{{.ConsentText}}</p></div>
-    <button id="close-consent" type="button">Tutup</button>
+    <p class="consent-progress" id="consent-progress" role="status">Gulir sampai akhir untuk dapat menyetujui.</p>
+    <div class="dialog-actions">
+      <button id="close-consent" type="button">Tutup</button>
+      <button id="accept-consent" class="primary" type="button">Saya setuju</button>
+    </div>
   </dialog>
   <a href="/login">Kembali ke halaman masuk</a>
   {{else if eq .View "profile"}}

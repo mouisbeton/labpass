@@ -298,8 +298,5 @@ func (s *store) cleanup() error {
 			return fmt.Errorf("cleanup: %w", err)
 		}
 	}
-	if err = s.transaction(expireShares); err != nil {
-		return err
-	}
 	return s.drain()
 }

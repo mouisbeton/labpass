@@ -83,9 +83,35 @@ function summary(target,label,rows){
  if(!rows?.length){target.textContent="Pengukuran belum tersedia.";return;}
  table(target,[label,"Berkas","Tercepat","Overhead terkecil","DES lebih lambat (median)"],rows.map(r=>[r.Group,r.Files,r.Fastest,r.Smallest,r.Slower]));
 }
+async function asymmetric(){
+ const r=await fetch("/assets/asym_cost.csv");
+ if(!r.ok){el("asym-note").textContent="Belum ada hasil. Jalankan go run ./cmd/bench (run penuh), lalu jalankan ulang aplikasi.";return;}
+ const [head,...lines]=(await r.text()).trim().split(/\r?\n/).map(l=>l.split(","));
+ const rows=lines.map(l=>Object.fromEntries(head.map((h,i)=>[h,l[i]])));
+ const schemes=[...new Set(rows.map(x=>x.scheme))],ops={keygen:"Pembuatan kunci",encrypt:"Enkripsi kunci berbagi",decrypt:"Dekripsi kunci berbagi"};
+ const ms=(s,op)=>1000*Number(rows.find(x=>x.scheme===s&&x.op===op).median_s);
+ const show=v=>fmt(v,v<1?3:1)+" ms";
+ el("asym-note").textContent="Median dari "+rows[0].runs+" kali pengukuran per operasi. Grafik memakai skala logaritmik: setiap garis bantu 10x lebih lama.";
+ table(el("asym-table"),["Skema",...Object.values(ops),"Panjang token"],schemes.map(s=>[s,...Object.keys(ops).map(op=>show(ms(s,op))),rows.find(x=>x.scheme===s).token_chars+" karakter"]));
+ const values=rows.map(x=>1000*Number(x.median_s));
+ const lo=Math.floor(Math.log10(Math.min(...values))),hi=Math.ceil(Math.log10(Math.max(...values)));
+ const X=v=>130+520*(Math.log10(v)-lo)/Math.max(1,hi-lo),bar=16,group=schemes.length*bar+34;
+ const svg=svgNode(el("asym-chart"),"svg",{viewBox:"0 0 720 "+(Object.keys(ops).length*group+30),role:"img","aria-label":"Waktu operasi kunci berbagi per skema, skala logaritmik"});
+ for(let d=lo;d<=hi;d++){svgNode(svg,"line",{x1:X(10**d),x2:X(10**d),y1:10,y2:Object.keys(ops).length*group,stroke:"#ddd"});svgNode(svg,"text",{x:X(10**d),y:Object.keys(ops).length*group+18,"text-anchor":"middle"},fmt(10**d,3)+" ms");}
+ Object.keys(ops).forEach((op,g)=>{
+  const top=g*group+10;svgNode(svg,"text",{x:0,y:top+12,"font-weight":"bold"},ops[op]);
+  schemes.forEach((s,i)=>{
+   const y=top+22+i*bar,v=ms(s,op);
+   svgNode(svg,"text",{x:122,y:y+11,"text-anchor":"end"},s);
+   svgNode(svg,"rect",{x:130,y,width:Math.max(1,X(v)-130),height:bar-4,fill:s==="X25519"?"#008963":"#246acc","fill-opacity":s==="RSA-3072"||s==="X25519"?1:.55});
+   svgNode(svg,"text",{x:X(v)+5,y:y+11},show(v));
+  });
+ });
+}
 async function refresh(){
  const r=await fetch("/analytics/data");if(r.redirected){location.assign(r.url);return;}
  if(!r.ok)throw Error("Analitik gagal dimuat.");
  const data=await r.json();activity(data.activity);scatter(data.points);summary(el("by-type"),"Jenis",data.byType);summary(el("by-size"),"Ukuran",data.bySize);
 }
 refresh().catch(e=>el("analytics-error").textContent=e.message);
+asymmetric().catch(()=>el("asym-note").textContent="Hasil benchmark asimetris gagal dimuat.");

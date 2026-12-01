@@ -13,6 +13,8 @@
 //  3. key cost: Derive, Wrap, Unwrap
 //  4. upload cost: new secret + wrap + encrypt, for all three app ciphers
 //  5. HMAC-SHA256 alone over the same 1 MiB chunks, to split cipher time from MAC time
+//  6. share key delivery: RSA-2048/3072/4096 vs X25519 key generation, encrypt, decrypt,
+//     token length (asym.go). A full run also copies asym_cost.csv to cmd/labpass/web for Analitik.
 //
 // Besides the CSVs it writes tables.md (for the report) and cipher_speed.svg.
 package main
@@ -348,7 +350,7 @@ func fmtMS(seconds float64) string {
 	return fmt.Sprintf("%.1f", ms)
 }
 
-func writeTables(path string, info machine, speed []speedRow, keys []keyRow, upload, mac []sizeRow) {
+func writeTables(path string, info machine, speed []speedRow, keys []keyRow, upload, mac []sizeRow, asym []asymRow) {
 	var l []string
 	if info.Quick || info.Subset {
 		l = append(l, "> **TEST DATA ONLY - NOT FOR REPORT**", "")
@@ -442,6 +444,9 @@ func writeTables(path string, info machine, speed []speedRow, keys []keyRow, upl
 			}
 			l = append(l, "", "_HMAC and cipher medians come from separate runs, so shares are estimates. 'n/a' = HMAC median was longer than the whole encrypt median (noise)._")
 		}
+	}
+	if len(asym) > 0 {
+		l = append(l, asymTable(asym)...)
 	}
 	must(os.WriteFile(path, []byte(strings.Join(l, "\n")+"\n"), 0o644))
 }
@@ -554,7 +559,7 @@ func main() {
 	quick := flag.Bool("quick", false, "small sizes, 3 runs (smoke test)")
 	runs := flag.Int("runs", 0, "timed runs per measurement (default 10, quick 3)")
 	warmup := flag.Int("warmup", 1, "discarded warm-up runs")
-	skip := flag.String("skip", "", "comma-separated parts to skip: keys,ciphers,upload,mac")
+	skip := flag.String("skip", "", "comma-separated parts to skip: keys,ciphers,upload,mac,asym")
 	only := flag.String("ciphers", strings.Join(benchCiphers, ","), "comma-separated ciphers")
 	results := flag.String("results", filepath.Join("bench", "results"), "results folder")
 	flag.Parse()
@@ -609,6 +614,10 @@ func main() {
 	if !slices.Contains(skipped, "mac") {
 		mac = b.mac(sizes)
 	}
+	var asym []asymRow
+	if !slices.Contains(skipped, "asym") {
+		asym = b.asym()
+	}
 
 	// Only a full run of every cipher goes into results/ (committable); the rest stays in raw/.
 	raw := filepath.Join(*results, "raw")
@@ -658,10 +667,17 @@ func main() {
 		}
 		writeCSV(filepath.Join(out, name+".csv"), header, rows)
 	}
+	if len(asym) > 0 {
+		writeCSV(filepath.Join(out, "asym_cost.csv"), asymHeader, asymCells(asym))
+		if out == *results {
+			// The app embeds web/*, so the Analitik page shows the last full run.
+			writeCSV(filepath.Join("cmd", "labpass", "web", "asym_cost.csv"), asymHeader, asymCells(asym))
+		}
+	}
 	must(os.MkdirAll(out, 0o755))
 	pretty = append(pretty, '\n')
 	must(os.WriteFile(filepath.Join(out, "machine.json"), pretty, 0o644))
-	writeTables(filepath.Join(out, "tables.md"), info, speed, keys, upload, mac)
+	writeTables(filepath.Join(out, "tables.md"), info, speed, keys, upload, mac, asym)
 	stamp := time.Now().Format("20060102-150405")
 	writeCSV(filepath.Join(raw, stamp+"_real_runs.csv"), []string{"test", "size_bytes", "cipher", "op", "run", "seconds"}, b.raw)
 	fmt.Println("Summaries written to", out)

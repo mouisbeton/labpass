@@ -234,7 +234,7 @@ func (s *server) route(fn handler, private bool) http.HandlerFunc {
 func (s *server) routes() http.Handler {
 	m := http.NewServeMux()
 	assets, _ := fs.Sub(web, "web")
-	for _, name := range []string{"forms.js", "inspect.js", "portal.css", "dashboard.js", "analytics.js", "shares.js"} {
+	for _, name := range []string{"forms.js", "inspect.js", "portal.css", "dashboard.js", "analytics.js", "shares.js", "asym_cost.csv"} {
 		m.Handle("GET /assets/"+name, http.StripPrefix("/assets/", http.FileServer(http.FS(assets))))
 	}
 	for _, path := range []string{"/register", "/login", "/profile", "/change-password", "/withdraw-consent"} {

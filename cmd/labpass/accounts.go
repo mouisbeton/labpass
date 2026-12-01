@@ -21,7 +21,7 @@ var nrpRE = regexp.MustCompile("^[0-9]{10}$")
 
 // Every consent text ever shown stays here, so the version stored with a consent can always be
 // matched to the exact words the student agreed to (UU PDP: proof of consent).
-const consentVersion = "v3"
+const consentVersion = "v4"
 
 var consentTexts = map[string]string{
 	"v1": "I consent to the processing of the following data for registering access to the " +
@@ -47,6 +47,27 @@ var consentTexts = map[string]string{
 		"membuka data Anda dan kapan. Untuk keperluan ini, portal membuat pasangan kunci enkripsi " +
 		"untuk akun Anda. Seluruh data, termasuk izin berbagi, dihapus setelah masa akses lab berakhir " +
 		"atau saat persetujuan ditarik. Untuk akses tanpa biometrik, hubungi asisten lab.",
+	"v4": "Untuk pendaftaran akses lab, portal menyimpan nama, NRP, telepon, email, KTM, KRS, " +
+		"persetujuan tata tertib, serta foto atau video wajah dalam bentuk terenkripsi. Data wajah " +
+		"digunakan untuk pendaftaran ulang pada sistem pintu lab. Pengguna terdaftar lain, " +
+		"misalnya asisten lab atau rekan lab, dapat meminta berkas tertentu (kecuali data wajah) " +
+		"dan/atau data profil Anda dengan menyebutkan tujuannya. Data hanya dibagikan jika Anda " +
+		"menyetujui permintaan tersebut, dan Anda dapat membatalkan item yang tidak ingin dibagikan. " +
+		"Izin berlaku 1, 7, atau 30 hari sesuai pilihan Anda dan dapat dicabut kapan saja, tetapi " +
+		"data yang sudah dilihat atau disimpan penerima tidak dapat ditarik kembali. Anda dapat " +
+		"melihat siapa yang membuka data Anda dan kapan. Untuk keperluan ini, portal membuat " +
+		"pasangan kunci enkripsi untuk akun Anda. Anda juga dapat menandatangani PDF milik Anda " +
+		"secara digital. Saat Anda pertama kali menandatangani, setelah Anda konfirmasi, portal " +
+		"membuat kunci tanda tangan terpisah yang disimpan terenkripsi, beserta sertifikat berisi " +
+		"nama pengguna Anda. Nama pengguna, sertifikat, dan waktu penandatanganan tertanam di PDF " +
+		"dan dapat dilihat oleh siapa pun yang menerima PDF tersebut. Tanda tangan ini adalah tanda " +
+		"tangan elektronik tidak tersertifikasi: tanda tangan ini menunjukkan bahwa PDF " +
+		"ditandatangani dengan kunci akun Anda dan tidak diubah sesudahnya, tetapi sertifikatnya " +
+		"tidak diterbitkan oleh penyelenggara sertifikasi elektronik. Salinan bertanda tangan " +
+		"disimpan sebagai berkas baru, dan berkas asli tetap ada. Seluruh data, termasuk izin " +
+		"berbagi dan kunci tanda tangan, dihapus setelah masa akses lab berakhir atau saat " +
+		"persetujuan ditarik, tetapi PDF bertanda tangan yang sudah Anda unduh atau bagikan tetap " +
+		"ada di tangan penerimanya. Untuk akses tanpa biometrik, hubungi asisten lab.",
 }
 
 // verify words its error for the login form; logged-in forms need their own message.

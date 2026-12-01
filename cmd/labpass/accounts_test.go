@@ -9,29 +9,35 @@ import (
 	"labpass/internal/lac"
 )
 
-func TestRegisterUsesConsentV3(t *testing.T) {
+func TestRegisterUsesConsentV4(t *testing.T) {
 	s := fixture(t)
 	b := s.client(t)
 
-	// (a) The register page shows the whole v3 text. The template escapes characters
+	// (a) The register page shows the whole v4 text. The template escapes characters
 	// such as ' and &, so the expected text is escaped the same way.
 	page := b.get("/register", 200)
-	if !bytes.Contains(page, []byte(template.HTMLEscapeString(consentTexts["v3"]))) {
-		t.Fatal("the register page does not show the full v3 consent text")
+	if !bytes.Contains(page, []byte(template.HTMLEscapeString(consentTexts["v4"]))) {
+		t.Fatal("the register page does not show the full v4 consent text")
+	}
+	// The text sits in the dialog that must be scrolled to its end before the box can be ticked.
+	for _, part := range []string{`id="consent-dialog"`, `id="accept-consent"`, `id="consent-box"`} {
+		if !bytes.Contains(page, []byte(part)) {
+			t.Fatal("the register page is missing the consent reading step:", part)
+		}
 	}
 
-	// (b) A new account is stored as agreeing to v3. Compared with "v3" on purpose:
+	// (b) A new account is stored as agreeing to v4. Compared with "v4" on purpose:
 	// changing the consent version is a legal decision, so this test must be updated
 	// knowingly rather than follow consentVersion silently.
 	b.post("/register", "/register", url.Values{"username": {"consent.student"}, "password": {oldPass}, "password_confirm": {oldPass}, "consent": {"yes"}, "age_confirmed": {"yes"}}, 303)
 	var version string
 	check(t, s.db.QueryRow("SELECT c.version FROM consents c JOIN users u ON u.id=c.user_id WHERE u.username=?", "consent.student").Scan(&version))
-	if version != "v3" {
-		t.Fatalf("new account agreed to %q, want v3", version)
+	if version != "v4" {
+		t.Fatalf("new account agreed to %q, want v4", version)
 	}
 
 	// Proof of consent: the texts older accounts agreed to must stay available.
-	for _, v := range []string{"v1", "v2"} {
+	for _, v := range []string{"v1", "v2", "v3"} {
 		if consentTexts[v] == "" {
 			t.Fatal("consent text missing:", v)
 		}

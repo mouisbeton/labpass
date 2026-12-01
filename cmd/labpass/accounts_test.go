@@ -362,6 +362,50 @@ func TestPasswordChangeKeepsSigning(t *testing.T) {
 	check(t, lac.VerifyDigest(certPublic, digest[:], sig))
 }
 
+func TestWithdrawAndCleanupRemoveSigningKey(t *testing.T) {
+	signingRows := func(t *testing.T, s *site, user string) int {
+		t.Helper()
+		var n int
+		check(t, s.db.QueryRow("SELECT count(*) FROM signing_keys WHERE user_id=?", user).Scan(&n))
+		return n
+	}
+	for _, how := range []string{"withdraw", "cleanup"} {
+		t.Run(how, func(t *testing.T) {
+			s := fixture(t)
+			b := registerAndLogin(t, s, "gone.signer")
+			registerAndLogin(t, s, "kept.signer")
+			gone, kept := userID(t, s, "gone.signer"), userID(t, s, "kept.signer")
+
+			// Both users have a signing key before anything is removed.
+			for _, user := range []string{gone, kept} {
+				u, err := s.verify(user, oldPass)
+				check(t, err)
+				_, err = s.createSigningKey(u)
+				clear(u.Key)
+				check(t, err)
+				if signingRows(t, s, user) != 1 {
+					t.Fatal("setup did not store a signing key")
+				}
+			}
+
+			switch how {
+			case "withdraw":
+				b.post("/withdraw-consent", "/withdraw-consent", url.Values{"password": {oldPass}}, 303)
+			case "cleanup":
+				_, err := s.db.Exec("UPDATE users SET access_until='2000-01-01' WHERE id=?", gone)
+				check(t, err)
+				check(t, s.cleanup())
+			}
+
+			if signingRows(t, s, gone) != 0 {
+				t.Fatal("the removed account's signing key is still stored")
+			}
+			if signingRows(t, s, kept) != 1 {
+				t.Fatal("another account lost its signing key")
+			}
+		})
+	}
+}
 
 // Helper Functions
 

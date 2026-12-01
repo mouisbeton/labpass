@@ -90,3 +90,28 @@ func (s *store) createSigningKey(u identity) (signingIdentity, error) {
 	// If two confirmations ran at once, the first one stored wins: return what is stored.
 	return loadSigningKey(s.db, u)
 }
+
+// rewrapSigningKey moves the sealed signing key from the old KEK to the new one on a
+// password change. The key pair and certificate stay as they are, so a certificate
+// already trusted in a PDF reader and every PDF already signed remain valid.
+func rewrapSigningKey(tx *sql.Tx, u identity, next []byte) error {
+	var sealed, public []byte
+	err := tx.QueryRow("SELECT private_sealed,public_key FROM signing_keys WHERE user_id=?", u.User).Scan(&sealed, &public)
+	if errors.Is(err, sql.ErrNoRows) {
+		// Most users change their password before ever signing: nothing to move.
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	priv, err := lac.OpenSigningKey(u.Key, sealed, u.User, public)
+	if err != nil {
+		return err
+	}
+	resealed, err := lac.ResealSigningKey(next, priv, u.User, public)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec("UPDATE signing_keys SET private_sealed=? WHERE user_id=?", resealed, u.User)
+	return err
+}

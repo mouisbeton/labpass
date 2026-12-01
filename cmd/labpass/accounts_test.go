@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"crypto/rsa"
+	"crypto/sha256"
 	"crypto/x509"
 	"errors"
 	"html/template"
@@ -302,6 +303,63 @@ func TestSigningKeyCreatedOnce(t *testing.T) {
 	if _, err := loadSigningKey(s.db, otherIdentity); !errors.Is(err, errNoSigningKey) {
 		t.Fatal("a user who never confirmed has a signing key:", err)
 	}
+}
+
+func TestPasswordChangeKeepsSigning(t *testing.T) {
+	s := fixture(t)
+	b := registerAndLogin(t, s, "resign.student")
+	id := userID(t, s, "resign.student")
+	u, err := s.verify(id, oldPass)
+	check(t, err)
+	_, err = s.createSigningKey(u)
+	clear(u.Key)
+	check(t, err)
+
+	const stored = "SELECT public_key,private_sealed,cert_der,fingerprint FROM signing_keys WHERE user_id=?"
+	var oldSalt, oldPublic, oldSealed, oldCert []byte
+	var oldFingerprint string
+	check(t, s.db.QueryRow("SELECT salt FROM users WHERE id=?", id).Scan(&oldSalt))
+	check(t, s.db.QueryRow(stored, id).Scan(&oldPublic, &oldSealed, &oldCert, &oldFingerprint))
+
+	const next = "kata-sandi-tanda-tangan-baru"
+	b.post("/change-password", "/change-password", url.Values{"old_password": {oldPass}, "new_password": {next}, "new_password_confirm": {next}}, 303)
+
+	// 1. Only the seal changes: the key, its certificate and fingerprint stay, so PDFs
+	// signed before the change and a .cer already trusted in a reader still match.
+	var public, sealed, cert []byte
+	var fingerprint string
+	check(t, s.db.QueryRow(stored, id).Scan(&public, &sealed, &cert, &fingerprint))
+	if !bytes.Equal(public, oldPublic) || !bytes.Equal(cert, oldCert) || fingerprint != oldFingerprint {
+		t.Fatal("a password change replaced the signing key or its certificate")
+	}
+	if bytes.Equal(sealed, oldSealed) {
+		t.Fatal("the signing key was not resealed")
+	}
+
+	// 2. The old KEK no longer opens it.
+	_, oldKEK := lac.Derive(oldPass, oldSalt)
+	defer clear(oldKEK)
+	if _, err := loadSigningKey(s.db, identity{id, oldKEK}); err == nil {
+		t.Fatal("the old KEK still opens the signing key")
+	}
+
+	// 3. The new KEK opens it, and it still signs: a signature made now verifies
+	// against the public key in the certificate made before the change.
+	nu, err := s.verify(id, next)
+	check(t, err)
+	defer clear(nu.Key)
+	loaded, err := loadSigningKey(s.db, nu)
+	check(t, err)
+	digest := sha256.Sum256([]byte("tata tertib lab"))
+	sig, err := lac.SignDigest(loaded.Private, digest[:])
+	check(t, err)
+	c, err := x509.ParseCertificate(oldCert)
+	check(t, err)
+	certPublic, ok := c.PublicKey.(*rsa.PublicKey)
+	if !ok {
+		t.Fatal("the certificate does not hold an RSA key")
+	}
+	check(t, lac.VerifyDigest(certPublic, digest[:], sig))
 }
 
 

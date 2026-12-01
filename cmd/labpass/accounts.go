@@ -275,7 +275,10 @@ func rewrap(tx *sql.Tx, u identity, next []byte) error {
 			return err
 		}
 	}
-	return rewrapShareIdentity(tx, u, next)
+	if err := rewrapShareIdentity(tx, u, next); err != nil {
+		return err
+	}
+	return rewrapSigningKey(tx, u, next)
 }
 func (s *server) profile(w http.ResponseWriter, r *http.Request, u identity) error {
 	data := map[string]string{}

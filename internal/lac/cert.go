@@ -40,9 +40,10 @@ var (
 	sha256WithRSAAlgorithm = algorithmIdentifier{Algorithm: oidSHA256WithRSA, Parameters: asn1.NullRawValue}
 )
 
+// Parameters is left out when empty (SHA-256 in CMS) and kept when set (NULL for RSA).
 type algorithmIdentifier struct {
 	Algorithm  asn1.ObjectIdentifier
-	Parameters asn1.RawValue
+	Parameters asn1.RawValue `asn1:"optional"`
 }
 
 type attributeTypeAndValue struct {

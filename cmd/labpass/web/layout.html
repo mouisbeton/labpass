@@ -18,7 +18,7 @@
           <a href="/analytics" {{if eq .View "analytics"}}aria-current="page"{{end}}>Analitik</a>
           <a href="/shares" {{if eq .View "share-list"}}aria-current="page"{{end}}>Berbagi</a>
           <a href="/profile" {{if eq .View "profile"}}aria-current="page"{{end}}>Profil</a>
-          <form method="post" action="/logout">
+          <form method="post" action="/logout" id="logout-form">
             {{template "csrf" .}}
             <button class="link">Keluar</button>
           </form>
@@ -28,6 +28,16 @@
     <main>
       {{with .Flash}}<p class="flash" role="status">{{.}}</p>{{end}}
       {{if eq .View "dashboard"}}{{template "dashboard" .}}{{else if eq .View "inspect"}}{{template "inspect" .}}{{else if eq .View "analytics"}}{{template "analytics" .}}{{else if eq .View "notice"}}{{template "notice" .}}{{else if eq .View "share-new"}}{{template "share-new" .}}{{else if eq .View "share-list"}}{{template "share-list" .}}{{else if eq .View "share-detail"}}{{template "share-detail" .}}{{else if eq .View "share-view"}}{{template "share-view" .}}{{else}}{{template "account" .}}{{end}}</main>
+    {{if .User}}
+    <dialog id="logout-dialog" class="confirm-dialog" aria-labelledby="logout-title" aria-describedby="logout-text">
+      <h2 id="logout-title">Konfirmasi Keluar</h2>
+      <p id="logout-text">Anda yakin ingin keluar dari LabPass?</p>
+      <div class="dialog-actions">
+        <button type="button" id="logout-cancel" autofocus>Batal</button>
+        <button type="button" class="primary" id="logout-confirm">Keluar</button>
+      </div>
+    </dialog>
+    {{end}}
   </body>
 </html>
 {{end}}

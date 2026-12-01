@@ -6,6 +6,21 @@ if (consentDialog) {
  consentDialog.querySelector("#close-consent").addEventListener("click", () => consentDialog.close());
  consentDialog.addEventListener("close", () => openConsent.focus());
 }
+// Ask before logging out. Without JavaScript the form still logs out directly.
+const logoutForm = document.querySelector("#logout-form");
+const logoutDialog = document.querySelector("#logout-dialog");
+if (logoutForm && logoutDialog) {
+ const logoutButton = logoutForm.querySelector("button");
+ logoutForm.addEventListener("submit", event => {
+  event.preventDefault();
+  logoutDialog.showModal();
+ });
+ logoutDialog.querySelector("#logout-cancel").addEventListener("click", () => logoutDialog.close());
+ logoutDialog.querySelector("#logout-confirm").addEventListener("click", () => logoutForm.submit());
+ // A click on the backdrop lands on the dialog itself, not on its content.
+ logoutDialog.addEventListener("click", event => { if (event.target === logoutDialog) logoutDialog.close(); });
+ logoutDialog.addEventListener("close", () => logoutButton.focus());
+}
 // Show/hide toggle for every password field: an eye inside the field, open while the
 // password is hidden (press to show it), crossed out while it is visible.
 const eyeOpen='<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';

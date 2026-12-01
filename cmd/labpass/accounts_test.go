@@ -5,6 +5,8 @@ import (
 	"html/template"
 	"net/url"
 	"testing"
+
+	"labpass/internal/lac"
 )
 
 func TestRegisterUsesConsentV3(t *testing.T) {
@@ -67,4 +69,196 @@ func TestLoginCreatesKeyPairOnce(t *testing.T) {
 	if n != 1 || !bytes.Equal(public, public2) || !bytes.Equal(sealed, sealed2) {
 		t.Fatal("the second login replaced or duplicated the key pair")
 	}
+}
+
+func TestPendingLimitIsPerPair(t *testing.T) {
+	s := fixture(t)
+	requester := registerAndLogin(t, s, "pair.requester")
+	other := registerAndLogin(t, s, "pair.owner")
+	other.post("/profile", "/profile", url.Values{"name": {"Pemilik Lain"}, "nrp": {"1234567890"}, "phone": {"08123456789"}, "email": {"lain@example.com"}}, 303)
+	for i := 0; i < 3; i++ {
+		requestLegacyItem(t, s, requester)
+	}
+	var item string
+	check(t, s.db.QueryRow("SELECT id FROM items").Scan(&item))
+	requester.post("/shares/new?owner=legacy.student", "/shares", url.Values{"owner": {"legacy.student"}, "items": {item}, "purpose": {"Keempat"}}, 400)
+	// Three waiting requests to one owner don't block a request to someone else.
+	requester.post("/shares/new?owner=pair.owner", "/shares", url.Values{"owner": {"pair.owner"}, "items": {"profile"}, "purpose": {"Cek profil"}}, 303)
+}
+
+func TestOnlyOwnerDecides(t *testing.T) {
+	s := fixture(t)
+	requester := registerAndLogin(t, s, "decide.requester")
+	stranger := registerAndLogin(t, s, "decide.stranger")
+	owner := s.client(t)
+	owner.login("legacy.student", oldPass, 303)
+	share, item := requestLegacyItem(t, s, requester)
+	detail := "/shares/" + share
+	approve := url.Values{"items": {item}}
+	for _, b := range []browser{requester, stranger} {
+		b.post("/shares", detail+"/approve", approve, 404)
+		b.post("/shares", detail+"/reject", url.Values{}, 404)
+	}
+	owner.post(detail, detail+"/approve", approve, 303)
+	for _, b := range []browser{requester, stranger} {
+		b.post("/shares", detail+"/revoke", url.Values{}, 404)
+	}
+	owner.post(detail, detail+"/revoke", url.Values{}, 303)
+	var status string
+	check(t, s.db.QueryRow("SELECT status FROM share_requests WHERE id=?", share).Scan(&status))
+	if status != "revoked" {
+		t.Fatal("the owner could not revoke:", status)
+	}
+}
+
+func TestRejectedShareStaysClosed(t *testing.T) {
+	s := fixture(t)
+	requester := registerAndLogin(t, s, "reject.requester")
+	owner := s.client(t)
+	owner.login("legacy.student", oldPass, 303)
+	share, item := requestLegacyItem(t, s, requester)
+	detail := "/shares/" + share
+	owner.post(detail, detail+"/reject", url.Values{}, 303)
+	requester.get(detail+"/items/"+item, 404)
+	requester.get(detail+"/items/"+item+"/content", 404)
+	// A rejected request can't be approved afterwards.
+	owner.post(detail, detail+"/approve", url.Values{"items": {item}}, 404)
+	var keys int
+	check(t, s.db.QueryRow("SELECT count(*) FROM share_keys WHERE share_id=?", share).Scan(&keys))
+	if keys != 0 {
+		t.Fatal("a rejected share has key copies")
+	}
+}
+
+func TestPasswordChangeResealsPrivateKey(t *testing.T) {
+	s := fixture(t)
+	b := registerAndLogin(t, s, "reseal.student")
+	id := userID(t, s, "reseal.student")
+	var oldSalt, oldSealed, oldPublic []byte
+	check(t, s.db.QueryRow("SELECT salt FROM users WHERE id=?", id).Scan(&oldSalt))
+	check(t, s.db.QueryRow("SELECT private_sealed,public_key FROM user_keys WHERE user_id=?", id).Scan(&oldSealed, &oldPublic))
+
+	const next = "kata-sandi-baru-uji"
+	b.post("/change-password", "/change-password", url.Values{"old_password": {oldPass}, "new_password": {next}, "new_password_confirm": {next}}, 303)
+
+	var sealed, public []byte
+	check(t, s.db.QueryRow("SELECT private_sealed,public_key FROM user_keys WHERE user_id=?", id).Scan(&sealed, &public))
+	if !bytes.Equal(public, oldPublic) {
+		t.Fatal("the public key changed: tokens already sent would no longer open")
+	}
+	if bytes.Equal(sealed, oldSealed) {
+		t.Fatal("the private key was not resealed")
+	}
+	// The old KEK is derived again from the old password and salt.
+	_, oldKEK := lac.Derive(oldPass, oldSalt)
+	defer clear(oldKEK)
+	if _, err := lac.OpenPrivateKey(oldKEK, sealed, id, public); err == nil {
+		t.Fatal("the old KEK still opens the private key")
+	}
+	u, err := s.verify(id, next)
+	check(t, err)
+	defer clear(u.Key)
+	if _, err = lac.OpenPrivateKey(u.Key, sealed, id, public); err != nil {
+		t.Fatal("the new KEK does not open the private key:", err)
+	}
+}
+
+func TestWithdrawAndCleanupRemoveShares(t *testing.T) {
+	for _, who := range []string{"requester", "owner", "cleanup"} {
+		t.Run(who, func(t *testing.T) {
+			s := fixture(t)
+			owner, requester, share := importedShare(t, s, "gone."+who)
+			ownerID, requesterID := userID(t, s, "legacy.student"), userID(t, s, "gone."+who)
+			if left := shareRows(t, s, share); len(left) != 5 {
+				t.Fatal("setup did not create every kind of share row:", left)
+			}
+			gone, stays := requesterID, ownerID
+			switch who {
+			case "requester":
+				requester.post("/withdraw-consent", "/withdraw-consent", url.Values{"password": {oldPass}}, 303)
+			case "owner":
+				owner.post("/withdraw-consent", "/withdraw-consent", url.Values{"password": {oldPass}}, 303)
+				gone, stays = ownerID, requesterID
+			case "cleanup":
+				_, err := s.db.Exec("UPDATE users SET access_until='2000-01-01' WHERE id=?", ownerID)
+				check(t, err)
+				check(t, s.cleanup())
+				gone, stays = ownerID, requesterID
+			}
+			if left := shareRows(t, s, share); len(left) != 0 {
+				t.Fatal("share rows left behind:", left)
+			}
+			if hasKeyPair(t, s, gone) {
+				t.Fatal("the removed account's key pair is still stored")
+			}
+			if !hasKeyPair(t, s, stays) {
+				t.Fatal("the other account lost its key pair")
+			}
+		})
+	}
+}
+
+func registerAndLogin(t *testing.T, s *site, name string) browser {
+	t.Helper()
+	b := s.client(t)
+	b.post("/register", "/register", url.Values{"username": {name}, "password": {oldPass}, "password_confirm": {oldPass}, "consent": {"yes"}, "age_confirmed": {"yes"}}, 303)
+	b.login(name, oldPass, 303)
+	return b
+}
+
+func userID(t *testing.T, s *site, name string) string {
+	t.Helper()
+	var user string
+	check(t, s.db.QueryRow("SELECT id FROM users WHERE username=?", name).Scan(&user))
+	return user
+}
+
+func hasKeyPair(t *testing.T, s *site, user string) bool {
+	t.Helper()
+	var n int
+	check(t, s.db.QueryRow("SELECT count(*) FROM user_keys WHERE user_id=?", user).Scan(&n))
+	return n > 0
+}
+
+// requestLegacyItem makes requester ask legacy.student for the fixture's stored file.
+func requestLegacyItem(t *testing.T, s *site, requester browser) (share, item string) {
+	t.Helper()
+	check(t, s.db.QueryRow("SELECT id FROM items").Scan(&item))
+	requester.post("/shares/new?owner=legacy.student", "/shares", url.Values{"owner": {"legacy.student"}, "items": {item}, "purpose": {"Validasi KTM"}}, 303)
+	check(t, s.db.QueryRow("SELECT id FROM share_requests ORDER BY rowid DESC LIMIT 1").Scan(&share))
+	return share, item
+}
+
+// importedShare builds a share with every kind of row: request, items, grants,
+// both key copies and events.
+func importedShare(t *testing.T, s *site, requesterName string) (owner, requester browser, share string) {
+	t.Helper()
+	requester = registerAndLogin(t, s, requesterName)
+	owner = s.client(t)
+	owner.login("legacy.student", oldPass, 303)
+	share, item := requestLegacyItem(t, s, requester)
+	detail := "/shares/" + share
+	owner.post(detail, detail+"/approve", url.Values{"items": {item}}, 303)
+	var token string
+	check(t, s.db.QueryRow("SELECT token FROM share_requests WHERE id=?", share).Scan(&token))
+	requester.post("/shares", "/shares/import", url.Values{"token": {token}}, 303)
+	return owner, requester, share
+}
+
+// shareRows counts what is left of one share in every sharing table.
+func shareRows(t *testing.T, s *site, share string) map[string]int {
+	t.Helper()
+	left := map[string]int{}
+	for _, table := range []string{"share_requests", "share_items", "share_keys", "share_grants", "share_events"} {
+		column := "share_id"
+		if table == "share_requests" {
+			column = "id"
+		}
+		var n int
+		check(t, s.db.QueryRow("SELECT count(*) FROM "+table+" WHERE "+column+"=?", share).Scan(&n))
+		if n > 0 {
+			left[table] = n
+		}
+	}
+	return left
 }

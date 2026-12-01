@@ -67,38 +67,34 @@ func (s *server) analyticsData(w http.ResponseWriter, r *http.Request, u identit
 	if err != nil {
 		return err
 	}
-	rows, err := s.db.Query("SELECT i.id,c.cipher,COALESCE(m.original_bytes,0),COALESCE(cm.encrypted_bytes,0),COALESCE(cm.encrypt_ns,0) FROM items i JOIN copies c ON c.item_id=i.id LEFT JOIN item_metrics m ON m.item_id=i.id LEFT JOIN copy_metrics cm ON cm.copy_id=c.id WHERE i.user_id=? ORDER BY i.id,c.cipher", u.User)
+	points, err := s.points(u.User, "")
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
-	type point struct {
-		ID, Name, Cipher        string
-		Original, Encrypted, NS int64
-	}
-	points := []point{}
-	names := map[string]string{}
-	for rows.Next() {
-		var pt point
-		if err = rows.Scan(&pt.ID, &pt.Cipher, &pt.Original, &pt.Encrypted, &pt.NS); err != nil {
-			return err
-		}
-		points = append(points, pt)
-	}
-	if err = rows.Err(); err != nil {
-		return err
-	}
+	names := map[string]fileMeta{}
 	for i, pt := range points {
 		if _, ok := names[pt.ID]; !ok {
 			m, e := metadata(s.db, u, pt.ID, "aes-gcm")
 			if e != nil {
-				names[pt.ID] = pt.ID
-			} else {
-				names[pt.ID] = m.Filename
+				m = fileMeta{Filename: pt.ID}
 			}
+			names[pt.ID] = m
 		}
-		points[i].Name = names[pt.ID]
+		points[i].Name, points[i].Type = names[pt.ID].Filename, fileKind(names[pt.ID].MIME)
 	}
+	var files [][]point
+	verdicts := map[string]string{}
+	for i := 0; i < len(points); {
+		j := i
+		for j < len(points) && points[j].ID == points[i].ID {
+			j++
+		}
+		files = append(files, points[i:j])
+		verdicts[points[i].ID] = verdict(points[i:j])
+		i = j
+	}
+	byType := summarize(files, []string{"Gambar", "Video", "PDF", "Teks", "Lainnya"}, func(p point) string { return p.Type })
+	bySize := summarize(files, sizeGroups, func(p point) string { return sizeGroup(p.Original) })
 	w.Header().Set("Content-Type", "application/json")
-	return json.NewEncoder(w).Encode(map[string]any{"activity": a, "points": points})
+	return json.NewEncoder(w).Encode(map[string]any{"activity": a, "points": points, "verdicts": verdicts, "byType": byType, "bySize": bySize})
 }

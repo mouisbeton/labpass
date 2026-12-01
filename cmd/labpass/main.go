@@ -234,7 +234,7 @@ func (s *server) route(fn handler, private bool) http.HandlerFunc {
 func (s *server) routes() http.Handler {
 	m := http.NewServeMux()
 	assets, _ := fs.Sub(web, "web")
-	for _, name := range []string{"forms.js", "inspect.js", "portal.css", "dashboard.js", "analytics.js", "shares.js"} {
+	for _, name := range []string{"forms.js", "inspect.js", "portal.css", "dashboard.js", "analytics.js", "shares.js", "asym_cost.csv"} {
 		m.Handle("GET /assets/"+name, http.StripPrefix("/assets/", http.FileServer(http.FS(assets))))
 	}
 	for _, path := range []string{"/register", "/login", "/profile", "/change-password", "/withdraw-consent"} {
@@ -252,7 +252,8 @@ func (s *server) routes() http.Handler {
 		"POST /shares/{id}/reject":      s.shareDecision("reject"),
 		"POST /shares/{id}/revoke":      s.shareDecision("revoke"),
 		"GET /shares/{id}/items/{item}": s.shareView(false), "GET /shares/{id}/items/{item}/content": s.shareView(true),
-		"GET /analytics": s.analytics, "GET /analytics/data": s.analyticsData, "GET /inspect/{id}": s.inspect, "GET /inspect/{id}/{cipher}/raster.png": s.raster, "GET /profile/encrypted": s.profileBlob,
+		"GET /analytics": s.analytics, "GET /analytics/data": s.analyticsData, "GET /analytics/asym": s.asymStatus, "POST /analytics/asym": s.asymStart, "GET /inspect/{id}": s.inspect, "GET /inspect/{id}/{cipher}/raster.png": s.raster, "GET /profile/encrypted": s.profileBlob,
+		"GET /keys": s.keys, "GET /keys/certificate.cer": s.certificate,
 	} {
 		m.HandleFunc(pattern, s.route(fn, true))
 	}

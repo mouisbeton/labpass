@@ -1,17 +1,15 @@
 {
-  "date": "2026-10-27T22:22:29",
+  "date": "2026-12-02T01:45:13",
   "backend": "real",
-  "os": "Windows-11-10.0.26200-SP0",
-  "cpu": "Intel64 Family 6 Model 170 Stepping 4, GenuineIntel",
+  "os": "windows/amd64",
+  "cpu": "amd64",
   "cpu_count": 22,
-  "python": "3.13.3",
-  "pycryptodome": "3.24.1",
-  "argon2-cffi": "25.1.0",
+  "go": "1.27.4",
   "cipher_code": {
+    "aes-cbc": "real",
     "aes-gcm": "real",
     "des-cbc": "real",
-    "rc4": "real",
-    "aes-cbc": "real"
+    "rc4": "real"
   },
   "sizes": [
     "1 KiB",

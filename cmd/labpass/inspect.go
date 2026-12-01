@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"database/sql"
 	"io"
@@ -37,6 +38,7 @@ type verifiedCopy struct {
 	panel
 	file  *os.File
 	parts []io.Reader
+	head  []byte // first decrypted chunk, for photoSize
 }
 
 func photoType(value string) bool {
@@ -73,6 +75,9 @@ func (s *server) verifyCopy(u identity, item, name string) (result *verifiedCopy
 	v := &verifiedCopy{panel: panel{Name: name}, file: f}
 	err = lac.Walk(io.TeeReader(f, raw), secret, ctx, func(plain, payload []byte, offset int64) error {
 		decoded.Write(plain)
+		if v.head == nil {
+			v.head = bytes.Clone(plain)
+		}
 		v.Plain += len(plain)
 		v.Payload += len(payload)
 		if v.Plain > lac.MaxSize {
@@ -103,16 +108,25 @@ func (s *server) inspect(w http.ResponseWriter, r *http.Request, u identity) err
 	}
 	var panels []panel
 	hashes := map[string]bool{}
+	photo := photoType(meta.MIME)
+	width, height := 0, 0
 	for _, name := range lac.AppCiphers {
 		v, err := s.verifyCopy(u, item, name)
 		if err != nil {
 			return err
 		}
 		v.file.Close()
+		if photo && width == 0 {
+			width, height = photoSize(v.head)
+		}
 		panels = append(panels, v.panel)
 		hashes[v.Hash] = true
 	}
-	return s.render(w, r, "inspect", page{"User": u.User, "ID": item, "Name": meta.Filename, "URL": "/download/" + item + "/aes-gcm", "Photo": photoType(meta.MIME), "Panels": panels, "Different": len(hashes) == 3})
+	measured, err := s.points(u.User, item)
+	if err != nil {
+		return err
+	}
+	return s.render(w, r, "inspect", page{"User": u.User, "ID": item, "Name": meta.Filename, "URL": "/download/" + item + "/aes-gcm", "Photo": photo, "Width": width, "Height": height, "Panels": panels, "Different": len(hashes) == 3, "Verdict": verdict(measured)})
 }
 func (s *server) raster(w http.ResponseWriter, r *http.Request, u identity) error {
 	item, name := r.PathValue("id"), r.PathValue("cipher")
@@ -135,6 +149,8 @@ func (s *server) raster(w http.ResponseWriter, r *http.Request, u identity) erro
 	// eight padding bytes and the final chunk gets PKCS#7 padding.
 	chunks := max(1, (v.Plain+lac.Chunk-1)/lac.Chunk)
 	longest := v.Plain + 8*(chunks-1) + (8 - v.Plain%8)
+	pw, ph := photoSize(v.head)
+	cols, rows := photoGrid(longest, pw, ph)
 	w.Header().Set("Content-Type", "image/png")
-	return rasterPNG(w, io.MultiReader(v.parts...), v.Payload, (longest+1023)/1024)
+	return rasterPNG(w, io.MultiReader(v.parts...), v.Payload, cols, rows)
 }

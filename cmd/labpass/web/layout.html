@@ -5,7 +5,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>
-      {{if eq .View "analytics"}}Analitik{{else if eq .View "dashboard"}}Berkas saya{{else if eq .View "notice"}}Pemberitahuan{{else if or (eq .View "share-new") (eq .View "share-list") (eq .View "share-detail") (eq .View "share-view")}}Berbagi{{else}}Akun{{end}} · LabPass</title>
+      {{if eq .View "analytics"}}Analitik{{else if eq .View "dashboard"}}Berkas saya{{else if eq .View "notice"}}Pemberitahuan{{else if or (eq .View "share-new") (eq .View "share-list") (eq .View "share-detail") (eq .View "share-view")}}Berbagi{{else if eq .View "keys"}}Kunci saya{{else}}Akun{{end}} · LabPass</title>
     <link rel="stylesheet" href="/assets/portal.css">
   <script defer src="/assets/forms.js"></script></head>
   <body>
@@ -14,11 +14,12 @@
         <a class="brand" href="/dashboard">LabPass</a>
         {{if .User}}
         <nav aria-label="Navigasi utama">
-          <a href="/dashboard" {{if eq .View "dashboard"}}aria-current="page"{{end}}>Berkas saya</a>
+          <a href="/dashboard" {{if or (eq .View "dashboard") (eq .View "inspect")}}aria-current="page"{{end}}>Berkas saya</a>
           <a href="/analytics" {{if eq .View "analytics"}}aria-current="page"{{end}}>Analitik</a>
           <a href="/shares" {{if eq .View "share-list"}}aria-current="page"{{end}}>Berbagi</a>
+          <a href="/keys" {{if eq .View "keys"}}aria-current="page"{{end}}>Kunci saya</a>
           <a href="/profile" {{if eq .View "profile"}}aria-current="page"{{end}}>Profil</a>
-          <form method="post" action="/logout">
+          <form method="post" action="/logout" id="logout-form">
             {{template "csrf" .}}
             <button class="link">Keluar</button>
           </form>
@@ -27,7 +28,17 @@
     </header>
     <main>
       {{with .Flash}}<p class="flash" role="status">{{.}}</p>{{end}}
-      {{if eq .View "dashboard"}}{{template "dashboard" .}}{{else if eq .View "inspect"}}{{template "inspect" .}}{{else if eq .View "analytics"}}{{template "analytics" .}}{{else if eq .View "notice"}}{{template "notice" .}}{{else if eq .View "share-new"}}{{template "share-new" .}}{{else if eq .View "share-list"}}{{template "share-list" .}}{{else if eq .View "share-detail"}}{{template "share-detail" .}}{{else if eq .View "share-view"}}{{template "share-view" .}}{{else}}{{template "account" .}}{{end}}</main>
+      {{if eq .View "dashboard"}}{{template "dashboard" .}}{{else if eq .View "inspect"}}{{template "inspect" .}}{{else if eq .View "analytics"}}{{template "analytics" .}}{{else if eq .View "notice"}}{{template "notice" .}}{{else if eq .View "share-new"}}{{template "share-new" .}}{{else if eq .View "share-list"}}{{template "share-list" .}}{{else if eq .View "share-detail"}}{{template "share-detail" .}}{{else if eq .View "share-view"}}{{template "share-view" .}}{{else if eq .View "keys"}}{{template "keys" .}}{{else}}{{template "account" .}}{{end}}</main>
+    {{if .User}}
+    <dialog id="logout-dialog" class="confirm-dialog" aria-labelledby="logout-title" aria-describedby="logout-text">
+      <h2 id="logout-title">Konfirmasi Keluar</h2>
+      <p id="logout-text">Anda yakin ingin keluar dari LabPass?</p>
+      <div class="dialog-actions">
+        <button type="button" id="logout-cancel" autofocus>Batal</button>
+        <button type="button" class="primary" id="logout-confirm">Keluar</button>
+      </div>
+    </dialog>
+    {{end}}
   </body>
 </html>
 {{end}}
@@ -68,15 +79,22 @@
     </label>
     <label class="check">
       <input {{if .Age}}checked{{end}} name="age_confirmed" type="checkbox" value="yes" required>Saya berusia 18 tahun atau lebih.</label>
+    <div class="consent-gate">
+      <button class="text-link" id="open-consent" type="button" aria-haspopup="dialog">Baca syarat dan ketentuan</button>
+      <small id="consent-hint">Baca sampai selesai sebelum menyetujui.</small>
+    </div>
     <label class="check">
-      <input {{if .Consent}}checked{{end}} name="consent" type="checkbox" value="yes" required>Saya menyetujui pemrosesan data sesuai syarat dan ketentuan.</label>
-    <button class="link" id="open-consent" type="button" aria-haspopup="dialog">Baca selengkapnya</button>
+      <input {{if .Consent}}checked{{end}} id="consent-box" name="consent" type="checkbox" value="yes" required aria-describedby="consent-hint">Saya telah membaca dan menyetujui syarat dan ketentuan.</label>
     <button class="primary">Daftar</button>
   </form>
   <dialog id="consent-dialog" aria-labelledby="consent-title">
     <h2 id="consent-title" tabindex="-1" autofocus>Syarat dan ketentuan</h2>
     <div class="consent-text" tabindex="0"><p>{{.ConsentText}}</p></div>
-    <button id="close-consent" type="button">Tutup</button>
+    <p class="consent-progress" id="consent-progress" role="status">Gulir sampai akhir untuk dapat menyetujui.</p>
+    <div class="dialog-actions">
+      <button id="close-consent" type="button">Tutup</button>
+      <button id="accept-consent" class="primary" type="button">Saya setuju</button>
+    </div>
   </dialog>
   <a href="/login">Kembali ke halaman masuk</a>
   {{else if eq .View "profile"}}

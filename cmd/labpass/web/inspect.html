@@ -1,30 +1,51 @@
 {{define "inspect"}}
-<h1>{{.Name}}</h1>
+<div class="page-title">
+  <a class="back" href="/dashboard" aria-label="Kembali ke Berkas saya" title="Kembali ke Berkas saya"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M15 5l-7 7 7 7"/></svg></a>
+  <h1>{{.Name}}</h1>
+</div>
+{{if .Verdict}}<p class="flash"><strong>Kesimpulan:</strong> {{.Verdict}}</p>{{end}}
+{{if .Photo}}
 <section class="panel">
-  <h2>{{if .Photo}}Foto asli{{else}}Isi asli{{end}}</h2>
+  <h2>Foto asli dan isi terenkripsi</h2>
+  <p>{{if .Different}}Ketiga salinan berbeda.{{else}}Ada salinan dengan hash yang sama.{{end}} Setiap salinan berasal dari berkas asli yang sama dan memakai rahasia acak tersendiri.</p>
+  <p>Visualisasi byte terenkripsi · Setiap piksel mewakili satu byte payload, dari hitam (0) hingga putih (255), disusun dengan bentuk foto asli{{if .Width}} ({{.Width}} × {{.Height}} px){{end}}. Sel transparan menandai akhir data.</p>
+  <div class="photo-rasters">
+    <article>
+      <h3>Asli</h3>
+      <img class="photo-original" alt="{{.Name}}" src="{{.URL}}"{{if .Width}} style="aspect-ratio: {{.Width}} / {{.Height}}"{{end}}>
+      <a href="{{.URL}}">Unduh file asli</a>
+    </article>
+    {{range .Panels}}
+    <article>
+      <h3>{{.Name}}</h3>
+      <img class="payload-image" alt="Visualisasi byte terenkripsi {{.Name}}" src="/inspect/{{$.ID}}/{{.Name}}/raster.png"{{if $.Width}} style="aspect-ratio: {{$.Width}} / {{$.Height}}"{{end}}>
+      <p>{{.Size}} byte · payload {{.Payload}} byte · SHA-256 <code>{{.Hash}}</code></p>
+      <a href="/download/{{$.ID}}/{{.Name}}/encrypted">Unduh .enc</a>
+    </article>
+    {{end}}
+  </div>
+</section>
+{{else}}
+<section class="panel">
+  <h2>Isi asli</h2>
   {{template "original-preview" .}}
   <a href="{{.URL}}">Unduh file asli</a>
 </section>
 <section class="panel">
   <h2>Isi terenkripsi</h2>
   <p>{{if .Different}}Ketiga salinan berbeda.{{else}}Ada salinan dengan hash yang sama.{{end}} Setiap salinan berasal dari berkas asli yang sama dan memakai rahasia acak tersendiri.</p>
-  {{if .Photo}}<p>Visualisasi byte terenkripsi · Setiap piksel mewakili satu byte payload, dari hitam (0) hingga putih (255). Sel transparan menandai akhir data.</p>{{end}}
-  <div {{if .Photo}}class="photo-rasters"{{end}}>
+  <div>
     {{range .Panels}}
     <article>
       <h3>{{.Name}}</h3>
       <p>{{.Size}} byte · SHA-256 <code>{{.Hash}}</code></p>
-      {{if $.Photo}}
-      <img width="1024" class="payload-image" alt="Visualisasi byte terenkripsi {{.Name}}" src="/inspect/{{$.ID}}/{{.Name}}/raster.png">
-      <p>Payload {{.Payload}} byte</p>
-      {{else}}
       <p>Sampel payload <code>{{.Sample}}</code></p>
-      {{end}}
       <a href="/download/{{$.ID}}/{{.Name}}/encrypted">Unduh .enc</a>
     </article>
     {{end}}
   </div>
 </section>
+{{end}}
 <script defer src="/assets/inspect.js"></script>
 {{end}}
 

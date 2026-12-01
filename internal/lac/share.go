@@ -64,82 +64,28 @@ func openUnder(key []byte, info string, blob, aad []byte) ([]byte, error) {
 	return plain, nil
 }
 
-// ---- Key pairs ----
+// ---- Encryption key pairs (Assignment 2) ----
+// The shared code is in keys.go; these wrappers keep the Assignment 2 API.
 
-// sealAAD binds a sealed private key to its user and to the stored public key,
-// so swapping the public key row makes the private key fail to open.
-func sealAAD(user string, pubDER []byte) []byte {
-	return fields("labaccess/rsa-seal/v1", user, string(pubDER))
-}
-
-// GenerateKeyPair makes an RSA key pair for user. pubDER (SubjectPublicKeyInfo)
-// is stored in the clear; sealed is the PKCS#8 private key encrypted under a key
-// derived from the user's KEK. Call it at registration, or at login if the user
-// has no key pair yet.
+// GenerateKeyPair makes a user's encryption key pair (RSA-OAEP share tokens).
+// pubDER (SubjectPublicKeyInfo) is stored in the clear; sealed is the PKCS#8
+// private key encrypted under a key derived from the user's KEK. Call it at
+// registration, or at login if the user has no key pair yet.
 func GenerateKeyPair(kek []byte, user string) (pubDER, sealed []byte, err error) {
-	if len(kek) != 32 {
-		return nil, nil, errKeySize
-	}
-	if user == "" {
-		return nil, nil, errContext
-	}
-	priv, err := rsa.GenerateKey(rand.Reader, RSABits)
-	if err != nil {
-		return nil, nil, err
-	}
-	pubDER, err = x509.MarshalPKIXPublicKey(&priv.PublicKey)
-	if err != nil {
-		return nil, nil, err
-	}
-	privDER, err := x509.MarshalPKCS8PrivateKey(priv)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer clear(privDER)
-	sealed, err = sealUnder(kek, "labaccess/rsa-seal", privDER, sealAAD(user, pubDER))
-	if err != nil {
-		return nil, nil, err
-	}
-	return pubDER, sealed, nil
+	return generateKeyPair(encryptionKey, kek, user)
 }
 
-// OpenPrivateKey unseals the user's private key. It fails with ErrIntegrity for a
-// wrong KEK, another user's blob, or a public key that is not the one sealed with it.
+// OpenPrivateKey unseals the user's encryption private key. It fails with
+// ErrIntegrity for a wrong KEK, another user's blob, a public key that is not
+// the one sealed with it, or a sealed signing key.
 // For a password change, unseal with the old KEK, then call ResealPrivateKey.
 func OpenPrivateKey(kek, sealed []byte, user string, pubDER []byte) (*rsa.PrivateKey, error) {
-	if len(kek) != 32 {
-		return nil, errKeySize
-	}
-	if user == "" || len(pubDER) == 0 {
-		return nil, errContext
-	}
-	der, err := openUnder(kek, "labaccess/rsa-seal", sealed, sealAAD(user, pubDER))
-	if err != nil {
-		return nil, err
-	}
-	defer clear(der)
-	key, err := x509.ParsePKCS8PrivateKey(der)
-	priv, ok := key.(*rsa.PrivateKey)
-	if err != nil || !ok || priv.N.BitLen() < minRSABits {
-		return nil, ErrIntegrity
-	}
-	return priv, nil
+	return openKey(encryptionKey, kek, sealed, user, pubDER)
 }
 
-// ResealPrivateKey seals an already opened private key under a new KEK, for rewrap().
+// ResealPrivateKey seals an already opened encryption private key under a new KEK, for rewrap().
 func ResealPrivateKey(kek []byte, priv *rsa.PrivateKey, user string, pubDER []byte) ([]byte, error) {
-	if len(kek) != 32 {
-		return nil, errKeySize
-	}
-	if priv == nil || user == "" || len(pubDER) == 0 {
-		return nil, errContext
-	}
-	privDER, err := x509.MarshalPKCS8PrivateKey(priv)
-	if err != nil {
-		return nil, err
-	}
-	defer clear(privDER)
-	return sealUnder(kek, "labaccess/rsa-seal", privDER, sealAAD(user, pubDER))
+	return resealKey(encryptionKey, kek, priv, user, pubDER)
 }
 
 // Fingerprint is SHA-256 of the public key's DER, as 16 groups of 4 hex digits,
@@ -186,7 +132,6 @@ func EncryptShareKey(publicDER, shareKey []byte, shareID string) (string, error)
 	}
 	return sharePrefix + base64.RawURLEncoding.EncodeToString(append(raw, encrypted...)), nil
 }
-
 
 func DecryptShareKey(priv *rsa.PrivateKey, token string) (string, []byte, error) {
 	if len(token) > 4096 {

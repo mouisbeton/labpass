@@ -105,3 +105,11 @@ CREATE TABLE IF NOT EXISTS share_events (
     at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS share_events_by_share ON share_events(share_id,id);
+CREATE TABLE IF NOT EXISTS signing_keys (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    public_key BLOB NOT NULL,
+    private_sealed BLOB NOT NULL,
+    cert_der BLOB NOT NULL,
+    fingerprint TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

@@ -67,3 +67,4 @@ func rewrapShareIdentity(tx *sql.Tx, u identity, next []byte) error {
 	}
 	return nil
 }
+

@@ -127,6 +127,70 @@ input,button,select {
   font: inherit;
 }
 
+.password-field {
+  position: relative;
+  display: block;
+  margin-top: .3rem;
+}
+
+label .password-field input {
+  margin-top: 0;
+  padding-right: 2.8rem;
+}
+
+.password-field .reveal {
+  position: absolute;
+  top: 50%;
+  right: .3rem;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #7d8c80;
+  transition: color .18s ease;
+}
+
+.password-field .reveal:hover,
+.password-field .reveal[aria-pressed=true] {
+  color: #235b45;
+}
+
+.password-field .reveal:focus {
+  outline: none;
+}
+
+.password-field .reveal:focus-visible {
+  box-shadow: 0 0 0 2px #235b4566;
+}
+
+.password-field .reveal svg {
+  transition: transform .18s ease;
+}
+
+.password-field .reveal:active svg {
+  transform: scale(.9);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .password-field .reveal,
+  .password-field .reveal svg {
+    transition: none;
+  }
+}
+
+.password-field .reveal svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 input,select,button {
   border: 1px solid #aab9ad;
   border-radius: 6px;

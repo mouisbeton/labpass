@@ -14,7 +14,7 @@
         <a class="brand" href="/dashboard">LabPass</a>
         {{if .User}}
         <nav aria-label="Navigasi utama">
-          <a href="/dashboard" {{if eq .View "dashboard"}}aria-current="page"{{end}}>Berkas saya</a>
+          <a href="/dashboard" {{if or (eq .View "dashboard") (eq .View "inspect")}}aria-current="page"{{end}}>Berkas saya</a>
           <a href="/analytics" {{if eq .View "analytics"}}aria-current="page"{{end}}>Analitik</a>
           <a href="/shares" {{if eq .View "share-list"}}aria-current="page"{{end}}>Berbagi</a>
           <a href="/profile" {{if eq .View "profile"}}aria-current="page"{{end}}>Profil</a>

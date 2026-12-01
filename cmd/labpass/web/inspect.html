@@ -1,5 +1,8 @@
 {{define "inspect"}}
-<h1>{{.Name}}</h1>
+<div class="page-title">
+  <a class="back" href="/dashboard" aria-label="Kembali ke Berkas saya" title="Kembali ke Berkas saya"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M15 5l-7 7 7 7"/></svg></a>
+  <h1>{{.Name}}</h1>
+</div>
 <section class="panel">
   <h2>{{if .Photo}}Foto asli{{else}}Isi asli{{end}}</h2>
   {{template "original-preview" .}}

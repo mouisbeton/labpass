@@ -78,6 +78,64 @@ h1 {
   margin: .25em 0 .6em;
 }
 
+.page-title {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  margin: .25em 0 .6em;
+}
+
+.page-title h1 {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.back {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  border: 1px solid #c9d4cb;
+  border-radius: 50%;
+  color: #4a5a4e;
+  transition: color .18s ease, border-color .18s ease;
+}
+
+.back:hover {
+  color: #235b45;
+  border-color: #235b45;
+}
+
+.back:focus {
+  outline: none;
+}
+
+.back:focus-visible {
+  box-shadow: 0 0 0 2px #235b4566;
+}
+
+.back svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform .18s ease;
+}
+
+.back:hover svg {
+  transform: translateX(-2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .back,
+  .back svg {
+    transition: none;
+  }
+}
+
 h2 {
   font-size: 1.45rem;
   margin: 0 0 .65em;

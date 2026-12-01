@@ -187,8 +187,12 @@ func EncryptShareKey(publicDER, shareKey []byte, shareID string) (string, error)
 	return sharePrefix + base64.RawURLEncoding.EncodeToString(append(raw, encrypted...)), nil
 }
 
-// DecryptShareKey authenticates the canonical token and returns its ID and key.
+
 func DecryptShareKey(priv *rsa.PrivateKey, token string) (string, []byte, error) {
+	if len(token) > 4096 {
+		return "", nil, ErrIntegrity
+	}
+	token = strings.NewReplacer("\r", "", "\n", "").Replace(token)
 	encoded, ok := strings.CutPrefix(token, sharePrefix)
 	const tokenBytes = shareIDBytes + RSABits/8
 	if !ok || priv == nil || priv.N == nil || priv.N.BitLen() != RSABits || len(encoded) != base64.RawURLEncoding.EncodedLen(tokenBytes) {

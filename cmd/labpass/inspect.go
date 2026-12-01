@@ -122,7 +122,11 @@ func (s *server) inspect(w http.ResponseWriter, r *http.Request, u identity) err
 		panels = append(panels, v.panel)
 		hashes[v.Hash] = true
 	}
-	return s.render(w, r, "inspect", page{"User": u.User, "ID": item, "Name": meta.Filename, "URL": "/download/" + item + "/aes-gcm", "Photo": photo, "Width": width, "Height": height, "Panels": panels, "Different": len(hashes) == 3})
+	measured, err := s.points(u.User, item)
+	if err != nil {
+		return err
+	}
+	return s.render(w, r, "inspect", page{"User": u.User, "ID": item, "Name": meta.Filename, "URL": "/download/" + item + "/aes-gcm", "Photo": photo, "Width": width, "Height": height, "Panels": panels, "Different": len(hashes) == 3, "Verdict": verdict(measured)})
 }
 func (s *server) raster(w http.ResponseWriter, r *http.Request, u identity) error {
 	item, name := r.PathValue("id"), r.PathValue("cipher")

@@ -79,9 +79,13 @@ function scatter(points){
  }
  table(el("points"),["Berkas","Algoritma","Ukuran asli","Kecepatan"],points.map(p=>[p.Name,names[p.Cipher],p.Original?bytes(p.Original):"Belum tersedia",p.NS>0?fmt(rate(p))+" MiB/s":p.Original?"Belum terukur":"Waktu enkripsi belum tersedia"]));
 }
+function summary(target,label,rows){
+ if(!rows?.length){target.textContent="Pengukuran belum tersedia.";return;}
+ table(target,[label,"Berkas","Tercepat","Overhead terkecil","DES lebih lambat (median)"],rows.map(r=>[r.Group,r.Files,r.Fastest,r.Smallest,r.Slower]));
+}
 async function refresh(){
  const r=await fetch("/analytics/data");if(r.redirected){location.assign(r.url);return;}
  if(!r.ok)throw Error("Analitik gagal dimuat.");
- const data=await r.json();activity(data.activity);scatter(data.points);
+ const data=await r.json();activity(data.activity);scatter(data.points);summary(el("by-type"),"Jenis",data.byType);summary(el("by-size"),"Ukuran",data.bySize);
 }
 refresh().catch(e=>el("analytics-error").textContent=e.message);

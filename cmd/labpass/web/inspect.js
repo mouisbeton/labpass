@@ -51,10 +51,11 @@ for(const button of document.querySelectorAll('[data-stats]')){
   clearTimeout(hideTimer);
   box.hidden=false;box.showPopover?.();position();button.setAttribute('aria-expanded','true');
   try{
-   metrics??=fetch('/analytics/data').then(r=>r.json());const {points}=await metrics;
+   metrics??=fetch('/analytics/data').then(r=>r.json());const data=await metrics,{points}=data;
    const rows=points.filter(p=>p.ID===item),best=Math.min(...rows.filter(p=>p.NS>0).map(p=>p.NS));
    box.replaceChildren();
    if(!rows.some(p=>p.Original)){box.textContent='Waktu enkripsi belum tersedia';return;}
+   if(data.verdicts?.[item]){const v=document.createElement('p');const b=document.createElement('strong');b.textContent=data.verdicts[item];v.append(b);box.append(v);}
    for(const p of rows){const line=document.createElement('p');line.textContent=p.Cipher+' · '+duration(p.NS)+(p.NS>0?' · '+(p.Original*1e9/1048576/p.NS).toFixed(2)+' MiB/s':'')+' · '+p.Encrypted+' byte (+'+(p.Encrypted-p.Original)+')'+(p.NS===best?' · Tercepat':'');box.append(line);}
    if(!box.hidden)position();
   }catch{metrics=null;box.textContent='Statistik gagal dimuat.';}

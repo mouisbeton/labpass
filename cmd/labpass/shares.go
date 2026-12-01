@@ -20,7 +20,7 @@ type shareGrant struct {
 type shareSummary struct{ ID, Owner, Requester, Status, Purpose string }
 
 const shareSummaries = `SELECT r.id,o.username,b.username,
- r.status,r.purpose`
+ CASE WHEN r.status='approved' AND r.expires_at<=unixepoch() THEN 'expired' ELSE r.status END,r.purpose`
 const shareSummaryFrom = ` FROM share_requests r JOIN users o ON o.id=r.owner_id JOIN users b ON b.id=r.requester_id`
 
 // Camera captures collected for face enrollment are outside the sharing consent.
@@ -82,6 +82,16 @@ func (s *server) shareCreate(w http.ResponseWriter, r *http.Request, u identity)
 		var owner string
 		if err := tx.QueryRow("SELECT id FROM users WHERE username=? AND access_until>=?", name, time.Now().Format(time.DateOnly)).Scan(&owner); err != nil {
 			return err
+		}
+		if owner == u.User {
+			return bad("Pilih pemilik selain akun Anda.")
+		}
+		var pending int
+		if err := tx.QueryRow("SELECT count(*) FROM share_requests WHERE requester_id=? AND owner_id=? AND status='pending'", u.User, owner).Scan(&pending); err != nil {
+			return err
+		}
+		if pending >= 3 {
+			return bad("Sudah ada tiga permintaan yang menunggu.")
 		}
 		items, err := availableShareItems(tx, owner)
 		if err != nil {
@@ -239,8 +249,9 @@ func (s *server) shareDecision(action string) handler {
 	return func(w http.ResponseWriter, r *http.Request, u identity) error {
 		share := r.PathValue("id")
 		err := s.transaction(func(tx *sql.Tx) error {
-			var requester, status string		
-			if err := tx.QueryRow("SELECT requester_id,status FROM share_requests WHERE id=?", share).Scan(&requester, &status); err != nil {
+			var requester, status string
+			var active bool
+			if err := tx.QueryRow("SELECT requester_id,status,COALESCE(expires_at>unixepoch(),0) FROM share_requests WHERE id=? AND owner_id=?", share, u.User).Scan(&requester, &status, &active); err != nil {
 				return err
 			}
 			switch action {
@@ -267,7 +278,7 @@ func (s *server) shareDecision(action string) handler {
 				}
 				return shareEvent(tx, share, u.User, "rejected")
 			case "revoke":
-				if status != "approved" {
+				if status != "approved" || !active {
 					return sql.ErrNoRows
 				}
 				if err := clearShareAccess(tx, share); err != nil {
@@ -303,7 +314,7 @@ func (s *server) shareImport(w http.ResponseWriter, r *http.Request, u identity)
 	defer clear(key)
 	err = s.transaction(func(tx *sql.Tx) error {
 		var owner string
-		if err := tx.QueryRow("SELECT r.owner_id FROM share_requests r JOIN users o ON o.id=r.owner_id WHERE r.id=? AND r.requester_id=? AND r.status='approved' AND o.access_until>=?", share, u.User, time.Now().Format(time.DateOnly)).Scan(&owner); err != nil {
+		if err := tx.QueryRow("SELECT r.owner_id FROM share_requests r JOIN users o ON o.id=r.owner_id WHERE r.id=? AND r.requester_id=? AND r.status='approved' AND r.expires_at>unixepoch() AND o.access_until>=?", share, u.User, time.Now().Format(time.DateOnly)).Scan(&owner); err != nil {
 			return err
 		}
 		rows, err := tx.Query("SELECT item_id,kind,wrapped_secret FROM share_grants WHERE share_id=?", share)

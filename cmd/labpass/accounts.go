@@ -130,6 +130,9 @@ func (s *server) account(w http.ResponseWriter, r *http.Request, u identity) err
 			if n == 0 {
 				return bad("Nama pengguna sudah digunakan.")
 			}
+			if err = ensureShareIdentity(tx, identity{user, key}); err != nil {
+				return err
+			}
 			_, err = tx.Exec("INSERT INTO consents(user_id,version,agreed_at,age_confirmed) VALUES(?,?,?,1)", user, consentVersion, time.Now().UTC().Format(time.RFC3339))
 			return err
 		})
@@ -152,6 +155,14 @@ func (s *server) account(w http.ResponseWriter, r *http.Request, u identity) err
 			return err
 		}
 		defer clear(current.Key)
+		var exists int
+		err = s.db.QueryRow("SELECT 1 FROM user_keys WHERE user_id=?", current.User).Scan(&exists)
+		if errors.Is(err, sql.ErrNoRows) {
+			err = s.transaction(func(tx *sql.Tx) error { return ensureShareIdentity(tx, current) })
+		}
+		if err != nil {
+			return err
+		}
 		s.start(w, r, current)
 		return redirect(w, r, "/dashboard")
 	case "logout":
@@ -243,7 +254,7 @@ func rewrap(tx *sql.Tx, u identity, next []byte) error {
 			return err
 		}
 	}
-	return nil
+	return rewrapShareIdentity(tx, u, next)
 }
 func (s *server) profile(w http.ResponseWriter, r *http.Request, u identity) error {
 	data := map[string]string{}

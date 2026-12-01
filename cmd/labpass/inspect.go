@@ -126,7 +126,7 @@ func (s *server) inspect(w http.ResponseWriter, r *http.Request, u identity) err
 	if err != nil {
 		return err
 	}
-	return s.render(w, r, "inspect", page{"User": u.User, "ID": item, "Name": meta.Filename, "URL": "/download/" + item + "/aes-gcm", "Photo": photo, "Width": width, "Height": height, "Panels": panels, "Different": len(hashes) == 3, "Verdict": verdict(measured)})
+	return s.render(w, r, "inspect", page{"User": u.User, "ID": item, "Name": meta.Filename, "URL": "/download/" + item + "/aes-gcm", "PDF": pdfFileType(meta), "Photo": photo, "Width": width, "Height": height, "Panels": panels, "Different": len(hashes) == 3, "Verdict": verdict(measured)})
 }
 func (s *server) raster(w http.ResponseWriter, r *http.Request, u identity) error {
 	item, name := r.PathValue("id"), r.PathValue("cipher")

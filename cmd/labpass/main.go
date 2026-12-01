@@ -202,7 +202,7 @@ func (s *server) route(fn handler, private bool) http.HandlerFunc {
 				return
 			}
 		}
-		if r.Method == "POST" && r.URL.Path != "/upload" {
+		if r.Method == "POST" && r.URL.Path != "/upload" && r.URL.Path != "/verify" {
 			r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 			if err := r.ParseForm(); err != nil {
 				http.Error(w, "Formulir tidak valid.", 400)
@@ -248,10 +248,14 @@ func (s *server) routes() http.Handler {
 		"POST /delete/{id}": s.deleteItem, "POST /logout": s.account,
 		"GET /shares": s.shareList, "GET /shares/new": s.shareNew, "POST /shares": s.shareCreate,
 		"GET /shares/{id}": s.shareDetail, "POST /shares/import": s.shareImport,
-		"POST /shares/{id}/approve":     s.shareDecision("approve"),
-		"POST /shares/{id}/reject":      s.shareDecision("reject"),
-		"POST /shares/{id}/revoke":      s.shareDecision("revoke"),
-		"GET /shares/{id}/items/{item}": s.shareView(false), "GET /shares/{id}/items/{item}/content": s.shareView(true),
+		"POST /shares/{id}/approve":             s.shareDecision("approve"),
+		"POST /shares/{id}/reject":              s.shareDecision("reject"),
+		"POST /shares/{id}/revoke":              s.shareDecision("revoke"),
+		"GET /shares/{id}/items/{item}":         s.shareView("preview"),
+		"GET /shares/{id}/items/{item}/content": s.shareView("content"),
+		"GET /shares/{id}/items/{item}/verify":  s.shareView("verify"),
+		"POST /items/{id}/sign":                 s.signPDFItem, "GET /items/{id}/verify": s.verifyPDFItem,
+		"GET /verify": s.verifyPDFUpload, "POST /verify": s.verifyPDFUpload,
 		"GET /analytics": s.analytics, "GET /analytics/data": s.analyticsData, "GET /analytics/asym": s.asymStatus, "POST /analytics/asym": s.asymStart, "GET /inspect/{id}": s.inspect, "GET /inspect/{id}/{cipher}/raster.png": s.raster, "GET /profile/encrypted": s.profileBlob,
 		"GET /keys": s.keys, "GET /keys/certificate.cer": s.certificate,
 	} {

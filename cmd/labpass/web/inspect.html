@@ -30,6 +30,7 @@
   <h2>Isi asli</h2>
   {{template "original-preview" .}}
   <a href="{{.URL}}">Unduh file asli</a>
+  {{if .PDF}}<a href="/items/{{.ID}}/verify">Verifikasi PDF</a>{{end}}
 </section>
 <section class="panel">
   <h2>Isi terenkripsi</h2>

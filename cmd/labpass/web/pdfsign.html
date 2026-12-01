@@ -1,0 +1,46 @@
+{{define "sign-confirm"}}
+<section class="panel account">
+  <h1>Buat kunci tanda tangan</h1>
+  <p>LabPass akan membuat kunci tanda tangan untuk akun Anda dan menyimpan versi bertanda tangan dari <strong>{{.Name}}</strong> sebagai berkas baru.</p>
+  <form method="post" action="/items/{{.ID}}/sign">
+    {{template "csrf" .}}
+    <input type="hidden" name="confirm_signing_key" value="yes">
+    <div class="actions">
+      <button class="primary" type="submit">Buat kunci dan tandatangani</button>
+      <a href="/dashboard">Batal</a>
+    </div>
+  </form>
+</section>
+{{end}}
+
+{{define "verify"}}
+<section class="panel">
+  <h1>Verifikasi PDF</h1>
+  {{if .Upload}}
+  <form method="post" action="/verify" enctype="multipart/form-data">
+    {{template "csrf" .}}
+    <label>PDF dari perangkat <input type="file" name="file" accept="application/pdf,.pdf" required></label>
+    <button class="primary" type="submit">Verifikasi</button>
+  </form>
+  {{end}}
+  {{with .Name}}<h2>{{.}}</h2>{{end}}
+  {{with .Error}}<p id="form-error" role="alert">{{.}}</p>{{end}}
+  {{if .Verified}}
+    {{range .Results}}
+    <article class="signature-result">
+      <h3>{{.Status}}</h3>
+      {{if .SignerMismatch}}<p><strong>Penanda tangan tidak cocok</strong></p>{{end}}
+      <dl>
+        <dt>Integritas</dt><dd>{{.Integrity}}</dd>
+        <dt>Kepercayaan sertifikat</dt><dd>{{.Trust}}</dd>
+        {{with .Signer}}<dt>Penanda tangan</dt><dd>{{.}}</dd>{{end}}
+        {{with .Fingerprint}}<dt>Fingerprint sertifikat SHA-256</dt><dd><code class="share-fingerprint">{{.}}</code></dd>{{end}}
+        {{if not .SignedAt.IsZero}}<dt>Waktu tercantum di PDF</dt><dd><time datetime="{{.SignedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.SignedAt.Format "02 Jan 2006 15:04:05 MST"}}</time></dd>{{end}}
+        {{if .SignedBytes}}<dt>Cakupan</dt><dd>{{if eq .SignedBytes $.Size}}Seluruh file ({{.SignedBytes}} byte){{else}}Revisi sepanjang {{.SignedBytes}} dari {{$.Size}} byte{{end}}</dd>{{end}}
+      </dl>
+    </article>
+    {{else}}<p><strong>Belum ditandatangani</strong></p>{{end}}
+  {{end}}
+  {{if .Preview}}<div class="actions"><a href="{{.Preview}}">Kembali ke pratinjau</a><a href="{{.Download}}">Unduh PDF</a></div>{{end}}
+</section>
+{{end}}

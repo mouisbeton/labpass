@@ -41,7 +41,7 @@ function activity(a) {
   el("original-size").textContent = legacyOnly ? "Belum tersedia" : bytes(a.OriginalBytes);
   el("encrypted-size").textContent = legacyOnly ? "Belum tersedia" : bytes(a.EncryptedBytes);
   el("coverage").textContent = a.Files > a.Measured ? "Ukuran dan waktu terukur untuk " + a.Measured + " dari " + a.Files + " berkas. Metrik historis lainnya belum tersedia." : "";
-  const sources = {upload:"Unggahan",photo:"Foto",video:"Video",unknown:"Belum tersedia"};
+  const sources = {upload:"Unggahan",photo:"Foto",video:"Video",signed:"PDF bertanda tangan",unknown:"Belum tersedia"};
   bars(el("sources"), Object.entries(a.Sources).map(([s,n]) => [sources[s],n]));
   if (a.Ciphers?.length) table(el("activity-table"), ["Algoritma","Salinan","Ukuran total","Rata-rata per berkas"], a.Ciphers.map(c => [names[c.Name],c.Copies,bytes(c.Bytes),fmt(c.MeanMS,3) + " ms"]));
   else el("activity-table").textContent = "Pengukuran belum tersedia.";

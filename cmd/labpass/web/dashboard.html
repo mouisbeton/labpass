@@ -74,6 +74,13 @@
             </div>
           </td>
           <td>
+            {{if .PDF}}
+            <a href="/items/{{.ID}}/verify">Verifikasi</a>
+            <form method="post" action="/items/{{.ID}}/sign">
+              {{template "csrf" $}}
+              <button type="submit">Tandatangani</button>
+            </form>
+            {{end}}
             <form method="post" class="delete-file" action="/delete/{{.ID}}">
               {{template "csrf" $}}
               <button class="link danger-text">Hapus</button>

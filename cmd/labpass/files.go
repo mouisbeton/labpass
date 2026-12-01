@@ -18,7 +18,10 @@ import (
 	"labpass/internal/lac"
 )
 
-type fileRow struct{ ID, Name, Date, Hash string }
+type fileRow struct {
+	ID, Name, Date, Hash string
+	PDF                  bool
+}
 
 func metadata(q reader, u identity, item, name string) (fileMeta, error) {
 	var m fileMeta
@@ -53,6 +56,7 @@ func (s *server) dashboard(w http.ResponseWriter, r *http.Request, u identity) e
 			files[i].Name = f.ID
 		} else {
 			files[i].Name = meta.Filename
+			files[i].PDF = pdfFileType(meta)
 		}
 	}
 	var name string
@@ -135,18 +139,12 @@ func (s *server) download(w http.ResponseWriter, r *http.Request, u identity) er
 	if !slices.Contains(lac.AppCiphers[:], name) {
 		return sql.ErrNoRows
 	}
-	var path, hash string
-	var wrapped []byte
-	err := s.db.QueryRow("SELECT c.blob_path,i.sha256_orig,w.wrapped_secret FROM items i JOIN copies c ON i.id=c.item_id JOIN wrapped_keys w ON w.item_id=i.id AND w.cipher=c.cipher WHERE i.user_id=? AND i.id=? AND c.cipher=?", u.User, item, name).Scan(&path, &hash, &wrapped)
-	if err != nil {
-		return err
-	}
-	path, err = s.path(path)
+	copy, err := s.ownedCopy(u, item, name)
 	if err != nil {
 		return err
 	}
 	if strings.HasSuffix(r.URL.Path, "/encrypted") {
-		f, err := os.Open(path)
+		f, err := os.Open(copy.path)
 		if err != nil {
 			return err
 		}
@@ -156,28 +154,11 @@ func (s *server) download(w http.ResponseWriter, r *http.Request, u identity) er
 		_, err = io.Copy(w, f)
 		return err
 	}
-	blob, err := os.ReadFile(path)
+	data, meta, err := s.openOwnedCopy(u, item, name, copy)
 	if err != nil {
 		return err
 	}
-	ctx := lac.Context{User: u.User, Item: item, Cipher: name}
-	secret, err := lac.Unwrap(u.Key, wrapped, ctx)
-	if err != nil {
-		return problem{422, "Kunci salinan tidak valid."}
-	}
-	defer clear(secret)
-	data, err := lac.Decrypt(blob, secret, ctx)
-	if err != nil {
-		return problem{422, "Integritas berkas gagal diverifikasi."}
-	}
-	digest := sha256.Sum256(data)
-	if subtle.ConstantTimeCompare([]byte(hex.EncodeToString(digest[:])), []byte(hash)) != 1 {
-		return problem{422, "SHA-256 berkas tidak cocok."}
-	}
-	meta, err := metadata(s.db, u, item, name)
-	if err != nil {
-		return err
-	}
+	defer clear(data)
 	typ, params, err := mime.ParseMediaType(meta.MIME)
 	if err != nil {
 		typ = "application/octet-stream"
@@ -188,6 +169,47 @@ func (s *server) download(w http.ResponseWriter, r *http.Request, u identity) er
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": meta.Filename}))
 	_, err = w.Write(data)
 	return err
+}
+
+type ownedCopy struct {
+	path, hash string
+	wrapped    []byte
+}
+
+func (s *server) ownedCopy(u identity, item, name string) (copy ownedCopy, err error) {
+	err = s.db.QueryRow("SELECT c.blob_path,i.sha256_orig,w.wrapped_secret FROM items i JOIN copies c ON i.id=c.item_id JOIN wrapped_keys w ON w.item_id=i.id AND w.cipher=c.cipher WHERE i.user_id=? AND i.id=? AND c.cipher=?", u.User, item, name).Scan(&copy.path, &copy.hash, &copy.wrapped)
+	if err == nil {
+		copy.path, err = s.path(copy.path)
+	}
+	return copy, err
+}
+
+func (s *server) openOwnedCopy(u identity, item, name string, copy ownedCopy) ([]byte, fileMeta, error) {
+	blob, err := os.ReadFile(copy.path)
+	if err != nil {
+		return nil, fileMeta{}, err
+	}
+	ctx := lac.Context{User: u.User, Item: item, Cipher: name}
+	secret, err := lac.Unwrap(u.Key, copy.wrapped, ctx)
+	if err != nil {
+		return nil, fileMeta{}, problem{422, "Kunci salinan tidak valid."}
+	}
+	defer clear(secret)
+	data, err := lac.Decrypt(blob, secret, ctx)
+	if err != nil {
+		return nil, fileMeta{}, problem{422, "Integritas berkas gagal diverifikasi."}
+	}
+	digest := sha256.Sum256(data)
+	if subtle.ConstantTimeCompare([]byte(hex.EncodeToString(digest[:])), []byte(copy.hash)) != 1 {
+		clear(data)
+		return nil, fileMeta{}, problem{422, "SHA-256 berkas tidak cocok."}
+	}
+	meta, err := metadata(s.db, u, item, name)
+	if err != nil {
+		clear(data)
+		return nil, fileMeta{}, err
+	}
+	return data, meta, nil
 }
 func (s *server) deleteItem(w http.ResponseWriter, r *http.Request, u identity) error {
 	if err := s.remove(u.User, r.PathValue("id")); err != nil {

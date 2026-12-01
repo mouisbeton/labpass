@@ -99,6 +99,7 @@
   <h1>{{.Name}}</h1>
   {{template "original-preview" .}}
   <a href="{{.URL}}">Unduh</a>
+  {{with .VerifyURL}}<a href="{{.}}">Verifikasi</a>{{end}}
   <a href="/shares/{{.ShareID}}">Kembali ke permintaan</a>
 </section>
 <script defer src="/assets/inspect.js"></script>

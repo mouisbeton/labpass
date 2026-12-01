@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -107,6 +108,133 @@ func (b browser) login(name, password string, status int) {
 	b.t.Helper()
 	b.post("/login", "/login", url.Values{"username": {name}, "password": {password}}, status)
 }
+
+func uploadForVerification(b browser, pdf []byte, goodCSRF bool, status int) []byte {
+	b.t.Helper()
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	if goodCSRF {
+		token := tokenRE.FindSubmatch(b.get("/verify", 200))
+		if len(token) != 2 {
+			b.t.Fatal("missing verification CSRF token")
+		}
+		check(b.t, form.WriteField("csrf_token", string(token[1])))
+	}
+	part, err := form.CreateFormFile("file", "fixture.pdf")
+	check(b.t, err)
+	_, err = part.Write(pdf)
+	check(b.t, err)
+	check(b.t, form.Close())
+	res, err := b.client.Post(b.base+"/verify", form.FormDataContentType(), &body)
+	return b.read(res, err, status)
+}
+
+func TestPDFRoutes(t *testing.T) {
+	s := fixture(t)
+	owner, other := s.client(t), s.client(t)
+	owner.login("legacy.student", oldPass, 303)
+	other.post("/register", "/register", url.Values{
+		"username": {"pdf.requester"}, "password": {oldPass}, "password_confirm": {oldPass},
+		"consent": {"yes"}, "age_confirmed": {"yes"},
+	}, 303)
+	other.login("pdf.requester", oldPass, 303)
+	identityFor := func(username string) identity {
+		var user string
+		check(t, s.db.QueryRow("SELECT id FROM users WHERE username=?", username).Scan(&user))
+		u, err := s.verify(user, oldPass)
+		check(t, err)
+		t.Cleanup(func() { clear(u.Key) })
+		return u
+	}
+	ownerIdentity := identityFor("legacy.student")
+	otherIdentity := identityFor("pdf.requester")
+	pdf := fixturePDF(t, true)
+	item, err := s.saveFile(ownerIdentity, fileMeta{"tata-tertib.PDF", pdfMIME}, "upload", pdf)
+	check(t, err)
+	textItem, err := s.saveFile(ownerIdentity, fileMeta{"teks.txt", "text/plain"}, "upload", []byte("bukan PDF"))
+	check(t, err)
+	broken, err := s.saveFile(ownerIdentity, fileMeta{"rusak.pdf", pdfMIME}, "upload", []byte("%PDF-1.7\nrusak"))
+	check(t, err)
+	countItems := func() int {
+		var n int
+		check(t, s.db.QueryRow("SELECT count(*) FROM items").Scan(&n))
+		return n
+	}
+	count := countItems()
+	dashboard := owner.get("/dashboard", 200)
+	if bytes.Contains(dashboard, []byte("/items/"+textItem+"/sign")) || !bytes.Contains(dashboard, []byte("/items/"+item+"/sign")) {
+		t.Fatal("unexpected dashboard signing actions")
+	}
+	sign := "/items/" + item + "/sign"
+	other.post("/dashboard", sign, url.Values{}, 404)
+	other.get("/items/"+item+"/verify", 404)
+	owner.post("/dashboard", "/items/"+textItem+"/sign", url.Values{}, 400)
+	owner.post("/dashboard", "/items/"+broken+"/sign", url.Values{}, 422)
+	owner.post("/dashboard", sign, url.Values{}, 200)
+	if _, has, err := signingKeyInfo(s.db, ownerIdentity.User); err != nil || has || countItems() != count {
+		t.Fatalf("signing mutated storage before confirmation: has key %v, err %v", has, err)
+	}
+	token := tokenRE.FindSubmatch(owner.get("/dashboard", 200))
+	if len(token) != 2 {
+		t.Fatal("missing dashboard CSRF token")
+	}
+	res, err := owner.client.PostForm(s.url+sign, url.Values{"csrf_token": {string(token[1])}, "confirm_signing_key": {"yes"}})
+	owner.read(res, err, 303)
+	location := res.Header.Get("Location")
+	signed, ok := strings.CutPrefix(location, "/inspect/")
+	if !ok || signed == item || countItems() != count+1 {
+		t.Fatalf("wrong signed item redirect: %q", location)
+	}
+	if !bytes.Contains(owner.get(location, 200), []byte("tata-tertib.signed.pdf")) {
+		t.Fatal("signed item preview does not show the expected filename")
+	}
+	signedBytes := owner.get("/download/"+signed+"/aes-gcm", 200)
+	if !bytes.Equal(pdf, owner.get("/download/"+item+"/aes-gcm", 200)) || !bytes.HasPrefix(signedBytes, pdf) {
+		t.Fatal("original PDF bytes changed")
+	}
+	for _, tc := range []struct {
+		body []byte
+		want string
+	}{
+		{owner.get("/items/"+signed+"/verify", 200), "Cocok dengan sertifikat pemilik di LabPass"},
+		{uploadForVerification(owner, signedBytes, true, 200), "Seluruh file"},
+		{uploadForVerification(owner, pdf, true, 200), "Belum ditandatangani"},
+		{uploadForVerification(owner, append(bytes.Clone(signedBytes), []byte("\n% tambahan\n")...), true, 200), "Dokumen berubah setelah ditandatangani"},
+	} {
+		if !bytes.Contains(tc.body, []byte(tc.want)) {
+			t.Fatalf("verification page missing %q", tc.want)
+		}
+	}
+	uploadForVerification(owner, signedBytes, false, 403)
+	if countItems() != count+1 {
+		t.Fatal("verification upload persisted an item")
+	}
+	// Pin the sharing owner's certificate, even when they uploaded a PDF
+	// cryptographically signed by a different account.
+	_, err = s.createSigningKey(otherIdentity)
+	check(t, err)
+	foreign, err := s.saveFile(otherIdentity, fileMeta{"ditandatangani-pengguna-lain.pdf", pdfMIME}, "upload", signedBytes)
+	check(t, err)
+	owner.post("/shares/new?owner=pdf.requester", "/shares", url.Values{
+		"owner": {"pdf.requester"}, "purpose": {"Periksa tanda tangan"}, "items": {foreign},
+	}, 303)
+	var share string
+	check(t, s.db.QueryRow("SELECT id FROM share_requests WHERE requester_id=? AND owner_id=?", ownerIdentity.User, otherIdentity.User).Scan(&share))
+	detail := "/shares/" + share
+	view := detail + "/items/" + foreign
+	other.post(detail, detail+"/approve", url.Values{"items": {foreign}}, 303)
+	owner.get(view+"/verify", 404)
+	var shareToken string
+	check(t, s.db.QueryRow("SELECT token FROM share_requests WHERE id=?", share).Scan(&shareToken))
+	owner.post("/shares", "/shares/import", url.Values{"token": {shareToken}}, 303)
+	if !bytes.Contains(owner.get(view, 200), []byte(view+"/verify")) ||
+		!bytes.Contains(owner.get(view+"/verify", 200), []byte("Penanda tangan tidak cocok")) {
+		t.Fatal("shared viewer did not flag a mismatched certificate")
+	}
+	other.post(detail, detail+"/revoke", url.Values{}, 303)
+	owner.get(view+"/verify", 404)
+}
+
 func TestPythonMigrationAndDownloads(t *testing.T) {
 	s := fixture(t)
 	owner := s.client(t)

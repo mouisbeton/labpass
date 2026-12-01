@@ -133,7 +133,7 @@ const sharedItemAccess = ` FROM share_requests r
  WHERE r.id=? AND r.requester_id=? AND r.status='approved'
  AND r.expires_at>unixepoch() AND o.access_until>=?`
 
-func (s *server) shareView(content bool) handler {
+func (s *server) shareView(view string) handler {
 	return func(w http.ResponseWriter, r *http.Request, u identity) error {
 		share, item := r.PathValue("id"), r.PathValue("item")
 		access := []any{item, share, u.User, time.Now().Format(time.DateOnly)}
@@ -148,23 +148,31 @@ func (s *server) shareView(content bool) handler {
 			return problem{422, "Kunci berbagi tidak valid."}
 		}
 		defer clear(key)
-		if !content {
-			label := "Berkas " + item
-			if item == "profile" {
-				label = "Profil"
-			}
-			return s.render(w, r, "share-view", page{"User": u.User, "Name": label, "URL": "/shares/" + share + "/items/" + item + "/content", "ShareID": share})
-		}
 		var meta fileMeta
-		var data []byte
+		label := "Berkas " + item
+		base := "/shares/" + share + "/items/" + item
 		if item == "profile" {
-			meta = fileMeta{"profil.json", "application/json"}
-			data, err = openShareRecord(s.db, key, owner, share, item, "data")
+			label, meta = "Profil", fileMeta{"profil.json", "application/json"}
 		} else {
 			meta, err = sharedFileMetadata(s.db, key, owner, share, item)
 			if err != nil {
 				return err
 			}
+		}
+		if view == "preview" {
+			p := page{"User": u.User, "Name": label, "URL": base + "/content", "ShareID": share}
+			if pdfFileType(meta) {
+				p["VerifyURL"] = base + "/verify"
+			}
+			return s.render(w, r, "share-view", p)
+		}
+		if view == "verify" && item == "profile" {
+			return sql.ErrNoRows
+		}
+		var data []byte
+		if item == "profile" {
+			data, err = openShareRecord(s.db, key, owner, share, item, "data")
+		} else {
 			var path, hash string
 			err = s.db.QueryRow("SELECT c.blob_path,i.sha256_orig FROM copies c JOIN items i ON i.id=c.item_id WHERE i.id=? AND i.user_id=? AND c.cipher='aes-gcm'", item, owner).Scan(&path, &hash)
 			if err != nil {
@@ -211,6 +219,9 @@ func (s *server) shareView(content bool) handler {
 			if err := s.db.QueryRow("SELECT 1"+sharedItemAccess, access...).Scan(&active); err != nil {
 				return err
 			}
+		}
+		if view == "verify" {
+			return s.renderPDFVerification(w, r, u, data, label, owner, base, base+"/content")
 		}
 		typ, params, err := mime.ParseMediaType(meta.MIME)
 		if err != nil {

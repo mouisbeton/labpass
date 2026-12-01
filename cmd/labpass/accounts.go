@@ -21,11 +21,7 @@ var nrpRE = regexp.MustCompile("^[0-9]{10}$")
 
 // Every consent text ever shown stays here, so the version stored with a consent can always be
 // matched to the exact words the student agreed to (UU PDP: proof of consent).
-<<<<<<< HEAD
-const consentVersion = "v2"
-=======
 const consentVersion = "v4"
->>>>>>> 150a08b12ea3c915e1b862911f6e656a51de0285
 
 var consentTexts = map[string]string{
 	"v1": "I consent to the processing of the following data for registering access to the " +
@@ -40,8 +36,6 @@ var consentTexts = map[string]string{
 		"persetujuan tata tertib, serta foto atau video wajah dalam bentuk terenkripsi. Data wajah " +
 		"digunakan untuk pendaftaran ulang pada sistem pintu lab. Data dihapus setelah masa akses " +
 		"berakhir atau saat persetujuan ditarik. Untuk akses tanpa biometrik, hubungi asisten lab.",
-<<<<<<< HEAD
-=======
 	"v3": "Untuk pendaftaran akses lab, portal menyimpan nama, NRP, telepon, email, KTM, KRS, " +
 		"persetujuan tata tertib, serta foto atau video wajah dalam bentuk terenkripsi. Data wajah " +
 		"digunakan untuk pendaftaran ulang pada sistem pintu lab. Pengguna terdaftar lain, " +
@@ -74,7 +68,6 @@ var consentTexts = map[string]string{
 		"berbagi dan kunci tanda tangan, dihapus setelah masa akses lab berakhir atau saat " +
 		"persetujuan ditarik, tetapi PDF bertanda tangan yang sudah Anda unduh atau bagikan tetap " +
 		"ada di tangan penerimanya. Untuk akses tanpa biometrik, hubungi asisten lab.",
->>>>>>> 150a08b12ea3c915e1b862911f6e656a51de0285
 }
 
 // verify words its error for the login form; logged-in forms need their own message.

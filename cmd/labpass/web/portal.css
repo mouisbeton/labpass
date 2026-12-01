@@ -554,3 +554,7 @@ progress {
 @media (prefers-reduced-motion: reduce) {
   .key-download { transition: none; }
 }
+.signature-result { border: 1px solid #b9cabd; border-radius: 8px; margin: 1rem 0; padding: 1rem; }
+.signature-result h3 { margin-top: 0; }
+.signature-result dt { font-weight: 600; }
+.signature-result dd { margin: 0 0 .65rem; }

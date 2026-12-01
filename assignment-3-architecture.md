@@ -1,0 +1,9 @@
+# Assignment 3 — Arsitektur tanda tangan PDF
+
+LabPass membaca PDF asli dari salinan AES-GCM setelah memeriksa kepemilikan, integritas enkripsi, dan SHA-256. Parser pdfcpu menelusuri tabel atau stream referensi silang untuk menemukan trailer, katalog, formulir, dan halaman pertama. LabPass mempertahankan byte asli sebagai prefiks. Revisi tambahan memuat katalog dan halaman yang diperbarui, field AcroForm, widget tanda tangan, kamus tanda tangan, tabel referensi silang baru, dan trailer dengan `/Prev` yang menunjuk ke revisi sebelumnya. PDF terenkripsi atau struktur yang memerlukan penulisan ulang ditolak.
+
+Kamus tanda tangan memuat `/ByteRange` dengan dua rentang yang menutup revisi dari byte pertama hingga akhir, kecuali token heksadesimal `/Contents` beserta delimiternya. Posisi dan panjang kedua rentang difinalkan sebelum SHA-256 dihitung. Modul kriptografi tim menghasilkan CMS detached dari digest, kunci privat, dan sertifikat akun. CMS dimasukkan ke ruang 16 KiB yang sudah disediakan. Padding nol menjaga ukuran PDF dan offset referensi silang tetap sama.
+
+Verifikasi menelusuri field pada revisi yang dapat dibaca, memeriksa bahwa celah rentang tepat mengapit `/Contents`, lalu menghitung ulang digest. Pemeriksa CMS memvalidasi digest, tanda tangan, dan ikatan dengan sertifikat yang tertanam. Jika byte muncul setelah akhir revisi yang sah, hasil menandai perubahan setelah penandatanganan. Kartu hasil memisahkan integritas dari kepercayaan sertifikat, menunjukkan waktu yang tercantum pada PDF, dan membandingkan fingerprint dengan sertifikat pemilik jika tersedia. Akses PDF berbagi menggunakan pemeriksaan izin dan log yang sama dengan unduhan.
+
+Setelah CMS berhasil disisipkan, LabPass menyimpan hasil sebagai item baru bernama `<nama>.signed.pdf` lewat jalur enkripsi biasa. Item asli tetap tersedia. Pratinjau dan unduhan memakai route berkas yang sudah ada. Unggahan verifikasi diproses tanpa membuat item.

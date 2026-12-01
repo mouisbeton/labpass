@@ -15,6 +15,7 @@
 //  5. HMAC-SHA256 alone over the same 1 MiB chunks, to split cipher time from MAC time
 //  6. share key delivery: RSA-2048/3072/4096 vs X25519 key generation, encrypt, decrypt,
 //     token length (asym.go). A full run also copies asym_cost.csv to cmd/labpass/web for Analitik.
+//  7. PDF signing: sign and verify time against PDF size, RSA-2048 vs RSA-3072 (sign.go)
 //
 // Besides the CSVs it writes tables.md (for the report) and cipher_speed.svg.
 package main
@@ -350,7 +351,7 @@ func fmtMS(seconds float64) string {
 	return fmt.Sprintf("%.1f", ms)
 }
 
-func writeTables(path string, info machine, speed []speedRow, keys []keyRow, upload, mac []sizeRow, asym []asymRow) {
+func writeTables(path string, info machine, speed []speedRow, keys []keyRow, upload, mac []sizeRow, asym []asymRow, sign []signRow) {
 	var l []string
 	if info.Quick || info.Subset {
 		l = append(l, "> **TEST DATA ONLY - NOT FOR REPORT**", "")
@@ -447,6 +448,9 @@ func writeTables(path string, info machine, speed []speedRow, keys []keyRow, upl
 	}
 	if len(asym) > 0 {
 		l = append(l, asymTable(asym)...)
+	}
+	if len(sign) > 0 {
+		l = append(l, signTable(sign)...)
 	}
 	must(os.WriteFile(path, []byte(strings.Join(l, "\n")+"\n"), 0o644))
 }
@@ -559,7 +563,7 @@ func main() {
 	quick := flag.Bool("quick", false, "small sizes, 3 runs (smoke test)")
 	runs := flag.Int("runs", 0, "timed runs per measurement (default 10, quick 3)")
 	warmup := flag.Int("warmup", 1, "discarded warm-up runs")
-	skip := flag.String("skip", "", "comma-separated parts to skip: keys,ciphers,upload,mac,asym")
+	skip := flag.String("skip", "", "comma-separated parts to skip: keys,ciphers,upload,mac,asym,sign")
 	only := flag.String("ciphers", strings.Join(benchCiphers, ","), "comma-separated ciphers")
 	results := flag.String("results", filepath.Join("bench", "results"), "results folder")
 	flag.Parse()
@@ -617,6 +621,14 @@ func main() {
 	var asym []asymRow
 	if !slices.Contains(skipped, "asym") {
 		asym = b.asym()
+	}
+	var sign []signRow
+	if !slices.Contains(skipped, "sign") {
+		pdfSizes := signSizes
+		if *quick {
+			pdfSizes = signQuickSizes
+		}
+		sign = b.signing(pdfSizes)
 	}
 
 	// Only a full run of every cipher goes into results/ (committable); the rest stays in raw/.
@@ -677,7 +689,10 @@ func main() {
 	must(os.MkdirAll(out, 0o755))
 	pretty = append(pretty, '\n')
 	must(os.WriteFile(filepath.Join(out, "machine.json"), pretty, 0o644))
-	writeTables(filepath.Join(out, "tables.md"), info, speed, keys, upload, mac, asym)
+	if len(sign) > 0 {
+		writeCSV(filepath.Join(out, "sign_cost.csv"), signHeader, signCells(sign))
+	}
+	writeTables(filepath.Join(out, "tables.md"), info, speed, keys, upload, mac, asym, sign)
 	stamp := time.Now().Format("20060102-150405")
 	writeCSV(filepath.Join(raw, stamp+"_real_runs.csv"), []string{"test", "size_bytes", "cipher", "op", "run", "seconds"}, b.raw)
 	fmt.Println("Summaries written to", out)

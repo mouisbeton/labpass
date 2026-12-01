@@ -5,7 +5,8 @@ Measures the portal's own encryption code in Go (`internal/lac`), the same code 
 - the three ciphers every file is stored with: AES-256-GCM, DES-CBC + HMAC, RC4-drop3072 + HMAC;
 - AES-256-CBC + HMAC as a control (benchmark only);
 - key cost, the cost of a whole upload, and HMAC alone;
-- for Assignment 2: how the share key is delivered, comparing RSA-2048/3072/4096 with X25519.
+- for Assignment 2: how the share key is delivered, comparing RSA-2048/3072/4096 with X25519;
+- for Assignment 3: PDF signing and verifying time against PDF size, RSA-2048 vs RSA-3072.
 
 The benchmark is `cmd/bench`, the Go port of the old Python `bench/benchmark.py`. It uses the same tests and the same CSV columns.
 
@@ -31,7 +32,7 @@ For steady numbers:
 | `-quick` | Small sizes (1 KiB, 100 KiB, 1 MiB), 3 runs |
 | `-runs N`, `-warmup N` | Number of timed runs (default 10, quick 3) and discarded warm-up runs (default 1) |
 | `-ciphers aes-gcm,rc4` | Only these ciphers (results go to `raw\`; upload cost is skipped unless all three app ciphers are in) |
-| `-skip keys,ciphers,upload,mac,asym` | Leave out some parts |
+| `-skip keys,ciphers,upload,mac,asym,sign` | Leave out some parts |
 | `-results <folder>` | Write somewhere other than `bench\results` |
 
 Don't commit a full run made with `-skip`. It rewrites `tables.md` and `machine.json` with only the parts that ran.
@@ -56,6 +57,12 @@ Don't commit a full run made with `-skip`. It rewrites `tables.md` and `machine.
 6. **Share key delivery** (Assignment 2): key generation, encrypting and decrypting the 256-bit share key, token length, and public key size.
    - RSA uses OAEP-SHA256 with the share id as the label, the same steps as the app's `lac.EncryptShareKey`.
    - X25519 uses HKDF-SHA256 + AES-256-GCM, the alternative named in the A2 plan. It is benchmark only, not used by the app.
+7. **PDF signing** (Assignment 3), with the app's own signing code (`lac.BuildSignedData` / `VerifySignedData`, own PKCS#1 v1.5 with `math/big`), for PDFs of 100 KiB, 1 MiB and 10 MiB:
+   - sign = SHA-256 over the PDF + building the CMS signature; verify = SHA-256 + checking it;
+   - SHA-256 and the CMS step are also timed alone, and the CMS size is compared with the 16 KiB hex `/Contents` placeholder;
+   - the PDF's own `/ByteRange` update is not included yet (that code doesn't exist yet), so random bytes of the PDF's size stand in for it.
+
+   Results go to `sign_cost.csv` and a table in `tables.md`. They are not in this README yet: the full run for the report comes after the PDF step lands.
 
 **How we kept it fair:**
 - Test data and key pairs are made before the timer starts.

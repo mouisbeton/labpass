@@ -22,7 +22,7 @@ func (s *server) shareDetail(w http.ResponseWriter, r *http.Request, u identity)
 	var owner bool
 	var token, ownerFingerprint, requesterFingerprint, expires string
 	var imported bool
-	err := s.db.QueryRow(shareSummaries+`,r.owner_id=?,CASE WHEN r.owner_id=? AND r.status='approved' AND r.expires_at>unixepoch() THEN COALESCE(r.token,'') ELSE '' END,
+	err := s.db.QueryRow(shareSummaries+`,r.owner_id=?,CASE WHEN r.owner_id=? AND r.status='approved' THEN COALESCE(r.token,'') ELSE '' END,
  COALESCE((SELECT fingerprint FROM user_keys WHERE user_id=r.owner_id),''),
  COALESCE((SELECT fingerprint FROM user_keys WHERE user_id=r.requester_id),''),
  EXISTS(SELECT 1 FROM share_keys WHERE share_id=r.id AND holder_id=r.requester_id),COALESCE(datetime(r.expires_at,'unixepoch'),'')`+shareSummaryFrom+` WHERE r.id=? AND (r.owner_id=? OR r.requester_id=?)`, u.User, u.User, share, u.User, u.User).Scan(&v.ID, &v.Owner, &v.Requester, &v.Status, &v.Purpose, &owner, &token, &ownerFingerprint, &requesterFingerprint, &imported, &expires)
@@ -131,7 +131,7 @@ const sharedItemAccess = ` FROM share_requests r
  JOIN share_keys k ON k.share_id=r.id AND k.holder_id=r.requester_id
  JOIN share_grants g ON g.share_id=r.id AND g.item_id=? AND g.kind='data'
  WHERE r.id=? AND r.requester_id=? AND r.status='approved'
- AND r.expires_at>unixepoch() AND o.access_until>=?`
+ AND o.access_until>=?`
 
 func (s *server) shareView(content bool) handler {
 	return func(w http.ResponseWriter, r *http.Request, u identity) error {
@@ -230,18 +230,3 @@ func (s *server) shareView(content bool) handler {
 	}
 }
 
-func expireShares(tx *sql.Tx) error {
-	ids, err := listStrings(tx.Query("SELECT id FROM share_requests WHERE status='approved' AND expires_at<=unixepoch()"))
-	if err != nil {
-		return err
-	}
-	for _, share := range ids {
-		if err = clearShareAccess(tx, share); err != nil {
-			return err
-		}
-		if _, err = tx.Exec("UPDATE share_requests SET status='expired',token=NULL WHERE id=?", share); err != nil {
-			return err
-		}
-	}
-	return nil
-}

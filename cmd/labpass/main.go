@@ -253,6 +253,7 @@ func (s *server) routes() http.Handler {
 		"POST /shares/{id}/revoke":      s.shareDecision("revoke"),
 		"GET /shares/{id}/items/{item}": s.shareView(false), "GET /shares/{id}/items/{item}/content": s.shareView(true),
 		"GET /analytics": s.analytics, "GET /analytics/data": s.analyticsData, "GET /inspect/{id}": s.inspect, "GET /inspect/{id}/{cipher}/raster.png": s.raster, "GET /profile/encrypted": s.profileBlob,
+		"GET /keys": s.keys, "GET /keys/certificate.cer": s.certificate,
 	} {
 		m.HandleFunc(pattern, s.route(fn, true))
 	}

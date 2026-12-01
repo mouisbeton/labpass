@@ -8,6 +8,7 @@ import (
 	"errors"
 	"html/template"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -472,4 +473,57 @@ func shareRows(t *testing.T, s *site, share string) map[string]int {
 		}
 	}
 	return left
+}
+
+func TestKeysPage(t *testing.T) {
+	s := fixture(t)
+	b := registerAndLogin(t, s, "keys.student")
+	other := registerAndLogin(t, s, "keys.other")
+	id := userID(t, s, "keys.student")
+	var encryption string
+	check(t, s.db.QueryRow("SELECT fingerprint FROM user_keys WHERE user_id=?", id).Scan(&encryption))
+
+	// 1. Before the first signing: the encryption fingerprint is shown, and there is
+	// no signing key and no certificate to download.
+	page := b.get("/keys", 200)
+	if !bytes.Contains(page, []byte(encryption)) {
+		t.Fatal("the page does not show the encryption key fingerprint")
+	}
+	if !bytes.Contains(page, []byte("Belum ada")) {
+		t.Fatal("the page does not say that there is no signing key yet")
+	}
+	b.get("/keys/certificate.cer", 404)
+
+	// 2. After the key is made, the page shows the certificate fingerprint as well.
+	u, err := s.verify(id, oldPass)
+	check(t, err)
+	_, err = s.createSigningKey(u)
+	clear(u.Key)
+	check(t, err)
+	var cert []byte
+	var fingerprint string
+	check(t, s.db.QueryRow("SELECT cert_der,fingerprint FROM signing_keys WHERE user_id=?", id).Scan(&cert, &fingerprint))
+	page = b.get("/keys", 200)
+	if !bytes.Contains(page, []byte(encryption)) || !bytes.Contains(page, []byte(fingerprint)) {
+		t.Fatal("the page does not show both fingerprints")
+	}
+
+	// 3. The download is exactly the stored certificate, as a .cer file.
+	res, err := b.client.Get(b.base + "/keys/certificate.cer")
+	body := b.read(res, err, 200)
+	if !bytes.Equal(body, cert) {
+		t.Fatal("the downloaded certificate differs from the stored one")
+	}
+	if got := res.Header.Get("Content-Type"); got != "application/pkix-cert" {
+		t.Fatalf("certificate served as %q", got)
+	}
+	if got := res.Header.Get("Content-Disposition"); !strings.Contains(got, "labpass-keys.student.cer") {
+		t.Fatalf("unexpected download name: %q", got)
+	}
+
+	// 4. Each user only ever sees their own keys.
+	other.get("/keys/certificate.cer", 404)
+	if bytes.Contains(other.get("/keys", 200), []byte(fingerprint)) {
+		t.Fatal("another user sees this user's certificate fingerprint")
+	}
 }

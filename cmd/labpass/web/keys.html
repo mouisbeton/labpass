@@ -1,0 +1,29 @@
+{{define "keys"}}
+<h1>Kunci saya</h1>
+<section class="panel">
+  <h2>Kunci enkripsi</h2>
+  <p>Dipakai untuk fitur Berbagi. Cocokkan sidik jari ini dengan yang dilihat pemilik atau pemohon melalui WhatsApp atau email.</p>
+  <dl class="key-facts">
+    <dt>Sidik jari (SHA-256)</dt>
+    <dd><code class="fingerprint">{{.EncryptionFingerprint}}</code></dd>
+  </dl>
+</section>
+<section class="panel">
+  <h2>Kunci tanda tangan</h2>
+  {{if .HasSigningKey}}
+  <p>Dipakai untuk menandatangani PDF. Sertifikatnya tertanam di setiap PDF yang Anda tandatangani, dan pembaca PDF menampilkan sidik jari yang sama.</p>
+  <dl class="key-facts">
+    <dt>Sidik jari sertifikat (SHA-256)</dt>
+    <dd><code class="fingerprint">{{.SigningFingerprint}}</code></dd>
+    <dt>Dibuat</dt>
+    <dd>{{.SigningSince}} UTC</dd>
+    <dt>Berlaku hingga</dt>
+    <dd>{{.SigningUntil}}</dd>
+  </dl>
+  <a class="key-download" href="/keys/certificate.cer" download>Unduh sertifikat (.cer)</a>
+  <p class="key-note">Sertifikat ini dibuat sendiri oleh LabPass (self-signed). Adobe Reader menampilkan &ldquo;identitas tidak diketahui&rdquo; sampai sertifikat ini Anda tambahkan sebagai sertifikat tepercaya di pengaturannya.</p>
+  {{else}}
+  <p class="key-empty">Belum ada. Kunci tanda tangan dibuat setelah Anda konfirmasi saat pertama kali menandatangani PDF.</p>
+  {{end}}
+</section>
+{{end}}

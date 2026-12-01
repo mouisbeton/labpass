@@ -3,8 +3,11 @@ package main
 import (
 	"bytes"
 	"crypto/rsa"
+	"crypto/x509"
 	"database/sql"
 	"errors"
+	"mime"
+	"net/http"
 	"time"
 
 	"labpass/internal/lac"
@@ -113,5 +116,66 @@ func rewrapSigningKey(tx *sql.Tx, u identity, next []byte) error {
 		return err
 	}
 	_, err = tx.Exec("UPDATE signing_keys SET private_sealed=? WHERE user_id=?", resealed, u.User)
+	return err
+}
+
+// signingInfo is what the user may see about their own signing key. Nothing in it is
+// secret: the certificate travels inside every PDF they sign.
+type signingInfo struct {
+	Username    string
+	Fingerprint string
+	CreatedAt   string
+	Certificate []byte
+}
+
+// signingKeyInfo reads the user's signing certificate and fingerprint without opening
+// the private key. has is false when the user has not made a signing key yet.
+func signingKeyInfo(q reader, user string) (info signingInfo, has bool, err error) {
+	err = q.QueryRow("SELECT u.username,k.fingerprint,k.created_at,k.cert_der FROM signing_keys k JOIN users u ON u.id=k.user_id WHERE k.user_id=?", user).
+		Scan(&info.Username, &info.Fingerprint, &info.CreatedAt, &info.Certificate)
+	if errors.Is(err, sql.ErrNoRows) {
+		return signingInfo{}, false, nil
+	}
+	return info, err == nil, err
+}
+
+// keys shows the "Kunci saya" page: the fingerprint of the encryption key, which share
+// partners compare, and the signing certificate's, which PDF readers show. It reads only
+// public columns, so no private key is opened.
+func (s *server) keys(w http.ResponseWriter, r *http.Request, u identity) error {
+	var encryption string
+	if err := s.db.QueryRow("SELECT fingerprint FROM user_keys WHERE user_id=?", u.User).Scan(&encryption); err != nil {
+		return err
+	}
+	info, has, err := signingKeyInfo(s.db, u.User)
+	if err != nil {
+		return err
+	}
+	p := page{"User": u.User, "EncryptionFingerprint": encryption, "HasSigningKey": has}
+	if has {
+		c, err := x509.ParseCertificate(info.Certificate)
+		if err != nil {
+			return err
+		}
+		p["SigningFingerprint"] = info.Fingerprint
+		p["SigningSince"] = info.CreatedAt
+		p["SigningUntil"] = c.NotAfter.In(time.Local).Format(time.DateOnly)
+	}
+	return s.render(w, r, "keys", p)
+}
+
+// certificate downloads the user's signing certificate, to trust it in a PDF reader such
+// as Adobe Reader. A user without a signing key gets 404.
+func (s *server) certificate(w http.ResponseWriter, r *http.Request, u identity) error {
+	info, has, err := signingKeyInfo(s.db, u.User)
+	if err != nil {
+		return err
+	}
+	if !has {
+		return sql.ErrNoRows
+	}
+	w.Header().Set("Content-Type", "application/pkix-cert")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": "labpass-" + info.Username + ".cer"}))
+	_, err = w.Write(info.Certificate)
 	return err
 }

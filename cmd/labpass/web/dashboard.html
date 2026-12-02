@@ -45,14 +45,13 @@
           <th>Berkas</th>
           <th>Salinan</th>
           <th>Unduhan</th>
-          <th>
-          </th>
+          <th>Aksi</th>
         </tr>
       </thead>
       <tbody>
         {{range .Files}}
         <tr data-item="{{.ID}}">
-          <td>
+          <td class="file-cell" data-label="Berkas">
             <strong>{{.Name}}</strong>
             <small>{{.Date}}</small>
             <details>
@@ -60,31 +59,35 @@
               <code>{{.Hash}}</code>
             </details>
           </td>
-          <td>
+          <td data-label="Salinan">
             <select aria-label="Algoritma untuk {{.Name}}">
               <option value="aes-gcm">AES-GCM</option>
               <option value="des-cbc">DES-CBC</option>
               <option value="rc4">RC4</option>
             </select>
           </td>
-          <td>
-            <div class="download"><a href="/inspect/{{.ID}}">Lihat &amp; bandingkan</a><button type="button" data-stats>Statistik</button><div class="file-stats" hidden></div>
+          <td data-label="Unduhan">
+            <div class="download">
               <a data-original href="/download/{{.ID}}/aes-gcm">Unduh file asli</a>
               <a data-encrypted href="/download/{{.ID}}/aes-gcm/encrypted">Unduh file terenkripsi (.enc)</a>
             </div>
           </td>
-          <td>
-            {{if .PDF}}
-            <a href="/items/{{.ID}}/verify">Verifikasi</a>
-            <form method="post" action="/items/{{.ID}}/sign">
-              {{template "csrf" $}}
-              <button type="submit">Tandatangani</button>
-            </form>
-            {{end}}
-            <form method="post" class="delete-file" action="/delete/{{.ID}}">
-              {{template "csrf" $}}
-              <button class="link danger-text">Hapus</button>
-            </form>
+          <td data-label="Aksi">
+            <div class="row-actions">
+              <a class="button" href="/inspect/{{.ID}}">Lihat &amp; bandingkan</a>
+              <span class="stats-anchor"><button type="button" data-stats>Statistik</button><div class="file-stats" hidden></div></span>
+              {{if .PDF}}
+              <a class="button" href="/items/{{.ID}}/verify">Verifikasi</a>
+              <form method="post" action="/items/{{.ID}}/sign">
+                {{template "csrf" $}}
+                <button type="submit">Tandatangani</button>
+              </form>
+              {{end}}
+              <form method="post" class="delete-file" action="/delete/{{.ID}}">
+                {{template "csrf" $}}
+                <button class="link danger-text">Hapus</button>
+              </form>
+            </div>
           </td>
         </tr>
         {{end}}</tbody>

@@ -2,40 +2,47 @@
 <section class="panel">
   <h1>Minta akses</h1>
   {{with .Error}}<p id="form-error" role="alert">{{.}}</p>{{end}}
-  <form method="get" action="/shares/new">
+  <p>Cari pemilik berkas, pilih item yang Anda butuhkan, lalu jelaskan tujuannya. Pemilik akan meninjau permintaan Anda.</p>
+  <form method="get" action="/shares/new" class="inline-form">
     <label>Nama pengguna pemilik <input name="owner" value="{{.Owner}}" required></label>
     <button>Lihat pilihan</button>
   </form>
   {{if .Items}}
-  <form method="post" action="/shares">
+  <form method="post" action="/shares" class="stack">
     {{template "csrf" .}}
     <input type="hidden" name="owner" value="{{.Owner}}">
     <fieldset>
       <legend>Item milik {{.Owner}}</legend>
       {{range .Items}}<label class="check"><input type="checkbox" name="items" value="{{.ID}}">{{template "share-item-label" .}}</label>{{end}}
     </fieldset>
-    <label>Tujuan <textarea name="purpose" maxlength="1000" required></textarea></label>
-    <button class="primary">Kirim permintaan</button>
+    <label>Tujuan <textarea name="purpose" maxlength="1000" rows="3" required></textarea></label>
+    <div class="actions"><button class="primary">Kirim permintaan</button></div>
   </form>
   {{else if and .Owner (not .Error)}}<p>Pemilik ini belum memiliki item yang dapat diminta.</p>{{end}}
-  <a href="/shares">Kembali ke Berbagi</a>
+  <a class="back-link" href="/shares">Kembali ke Berbagi</a>
 </section>
 {{end}}
 
 {{define "share-list"}}
 <section class="panel">
-  <h1>Berbagi</h1>
+  <div class="heading">
+    <h1>Berbagi</h1>
+    <a class="button primary" href="/shares/new">Minta akses</a>
+  </div>
   {{with .Error}}<p id="form-error" role="alert">{{.}}</p>{{end}}
-  <a href="/shares/new">Minta akses</a>
-  <form method="post" action="/shares/import">
+  <form method="post" action="/shares/import" class="stack">
     {{template "csrf" .}}
-    <label>Token dari pemilik <textarea name="token" maxlength="600" required></textarea></label>
-    <button>Impor token</button>
+    <label>Token dari pemilik <textarea name="token" class="token" maxlength="600" rows="3" required placeholder="LABPASS-SHARE-1.…"></textarea></label>
+    <div class="actions"><button>Impor token</button></div>
   </form>
+</section>
+<section class="panel">
   <h2>Permintaan masuk</h2>
-  <ul>{{range .Incoming}}<li><a href="/shares/{{.ID}}">{{.Requester}}</a> · {{template "share-status" .Status}} · {{.Purpose}}</li>{{else}}<li>Belum ada permintaan masuk.</li>{{end}}</ul>
+  <ul class="share-list">{{range .Incoming}}<li><a href="/shares/{{.ID}}">{{.Requester}}</a> {{template "share-pill" .Status}} <span class="purpose">{{.Purpose}}</span></li>{{else}}<li class="empty">Belum ada permintaan masuk.</li>{{end}}</ul>
+</section>
+<section class="panel">
   <h2>Permintaan keluar</h2>
-  <ul>{{range .Outgoing}}<li><a href="/shares/{{.ID}}">{{.Owner}}</a> · {{template "share-status" .Status}} · {{.Purpose}}</li>{{else}}<li>Belum ada permintaan keluar.</li>{{end}}</ul>
+  <ul class="share-list">{{range .Outgoing}}<li><a href="/shares/{{.ID}}">{{.Owner}}</a> {{template "share-pill" .Status}} <span class="purpose">{{.Purpose}}</span></li>{{else}}<li class="empty">Belum ada permintaan keluar.</li>{{end}}</ul>
 </section>
 {{end}}
 
@@ -43,16 +50,21 @@
 {{- if eq . "pending"}}Menunggu{{else if eq . "approved"}}Disetujui{{else if eq . "rejected"}}Ditolak{{else if eq . "revoked"}}Dicabut{{else if eq . "expired"}}Kedaluwarsa{{end -}}
 {{end}}
 
+{{define "share-pill"}}<span class="pill pill-{{.}}">{{template "share-status" .}}</span>{{end}}
+
 {{define "share-item-label"}}{{.Label}}{{with .Date}} · {{.}}{{end}}{{end}}
 
 {{define "share-detail"}}
 <section class="panel">
   <h1>Permintaan berbagi</h1>
-  <p>{{.Share.Requester}} → {{.Share.Owner}} · {{template "share-status" .Share.Status}}</p>
-  <p><strong>Tujuan</strong> {{.Share.Purpose}}</p>
-  {{if and .Expires (eq .Share.Status "approved")}}<p>Akses berlaku hingga {{.Expires}} UTC.</p>{{end}}
+  <dl class="key-facts">
+    <dt>Status</dt><dd>{{template "share-pill" .Share.Status}}</dd>
+    <dt>Pemohon → pemilik</dt><dd>{{.Share.Requester}} → {{.Share.Owner}}</dd>
+    <dt>Tujuan</dt><dd>{{.Share.Purpose}}</dd>
+    {{if and .Expires (eq .Share.Status "approved")}}<dt>Berlaku hingga</dt><dd>{{.Expires}} UTC</dd>{{end}}
+  </dl>
   {{if and .IsOwner (eq .Share.Status "pending")}}
-  <form method="post" action="/shares/{{.Share.ID}}/approve">
+  <form method="post" action="/shares/{{.Share.ID}}/approve" class="stack">
     {{template "csrf" .}}
     <fieldset>
       <legend>Item yang disetujui</legend>
@@ -60,37 +72,47 @@
       {{range .Items}}<label class="check"><input type="checkbox" name="items" value="{{.ID}}" checked>{{template "share-item-label" .}}</label>{{end}}
     </fieldset>
     <label>Masa akses <select name="days"><option value="1">1 hari</option><option value="7" selected>7 hari</option><option value="30">30 hari</option></select></label>
-    <button class="primary" {{if not .Items}}disabled{{end}}>Setujui</button>
+    <div class="actions">
+      <button class="primary" {{if not .Items}}disabled{{end}}>Setujui</button>
+      <button form="reject-share" class="danger-outline">Tolak</button>
+    </div>
   </form>
-  <form method="post" action="/shares/{{.Share.ID}}/reject">
-    {{template "csrf" .}}<button>Tolak</button>
+  <form method="post" action="/shares/{{.Share.ID}}/reject" id="reject-share">
+    {{template "csrf" .}}
   </form>
   {{else if .Items}}
-  <ul>{{range .Items}}<li>{{if $.CanView}}<a href="/shares/{{$.Share.ID}}/items/{{.ID}}">{{.Label}}</a>{{with .Date}} · {{.}}{{end}}{{else}}{{template "share-item-label" .}}{{end}}</li>{{end}}</ul>
+  <h2>Item</h2>
+  <ul class="share-list">{{range .Items}}<li>{{if $.CanView}}<a href="/shares/{{$.Share.ID}}/items/{{.ID}}">{{.Label}}</a>{{with .Date}} · {{.}}{{end}}{{else}}{{template "share-item-label" .}}{{end}}</li>{{end}}</ul>
   {{end}}
   {{if .Token}}
-  <label>Token berbagi <textarea id="share-token" readonly>{{.Token}}</textarea></label>
-  <button type="button" id="copy-share-token">Salin</button>
-  <p role="status" id="copy-share-status"></p>
-  <p>Kirim token ke {{.Share.Requester}} melalui WhatsApp atau email.</p>
-  <dl>
-    <dt>Fingerprint pemilik</dt><dd><code class="share-fingerprint">{{.OwnerFingerprint}}</code></dd>
-    <dt>Fingerprint pemohon</dt><dd><code class="share-fingerprint">{{.RequesterFingerprint}}</code></dd>
-  </dl>
-  <form method="post" action="/shares/{{.Share.ID}}/revoke">{{template "csrf" .}}<button>Cabut akses</button></form>
+  <div class="token-box">
+    <h2>Token berbagi</h2>
+    <p>Kirim token ke {{.Share.Requester}} melalui WhatsApp atau email.</p>
+    <label class="sr" for="share-token">Token berbagi</label>
+    <textarea id="share-token" class="token" rows="5" readonly>{{.Token}}</textarea>
+    <div class="actions">
+      <button type="button" id="copy-share-token" class="primary">Salin</button>
+      <p role="status" id="copy-share-status"></p>
+    </div>
+    <dl class="key-facts">
+      <dt>Fingerprint pemilik</dt><dd><code class="fingerprint share-fingerprint">{{.OwnerFingerprint}}</code></dd>
+      <dt>Fingerprint pemohon</dt><dd><code class="fingerprint share-fingerprint">{{.RequesterFingerprint}}</code></dd>
+    </dl>
+  </div>
+  <form method="post" action="/shares/{{.Share.ID}}/revoke">{{template "csrf" .}}<button class="danger-outline">Cabut akses</button></form>
   <script defer src="/assets/shares.js"></script>
   {{else if and (not .IsOwner) (eq .Share.Status "approved") (not .CanView)}}
-  <form method="post" action="/shares/import">
+  <form method="post" action="/shares/import" class="stack">
     {{template "csrf" .}}
-    <label>Token dari pemilik <textarea name="token" maxlength="600" required></textarea></label>
-    <button>Impor token</button>
+    <label>Token dari pemilik <textarea name="token" class="token" maxlength="600" rows="3" required></textarea></label>
+    <div class="actions"><button class="primary">Impor token</button></div>
   </form>
   {{end}}
   {{if .IsOwner}}
   <h2>Riwayat akses</h2>
-  <ul>{{range .Log}}<li>{{.At}} UTC · {{.Actor}} · {{.Action}}{{if .Item}} · {{.Item}}{{end}}</li>{{end}}</ul>
+  <ul class="log">{{range .Log}}<li>{{.At}} UTC · {{.Actor}} · {{.Action}}{{if .Item}} · {{.Item}}{{end}}</li>{{end}}</ul>
   {{end}}
-  <a href="/shares">Kembali ke Berbagi</a>
+  <a class="back-link" href="/shares">Kembali ke Berbagi</a>
 </section>
 {{end}}
 
@@ -98,9 +120,11 @@
 <section class="panel">
   <h1>{{.Name}}</h1>
   {{template "original-preview" .}}
-  <a href="{{.URL}}">Unduh</a>
-  {{with .VerifyURL}}<a href="{{.}}">Verifikasi</a>{{end}}
-  <a href="/shares/{{.ShareID}}">Kembali ke permintaan</a>
+  <div class="actions">
+    <a class="button" href="{{.URL}}">Unduh</a>
+    {{with .VerifyURL}}<a class="button" href="{{.}}">Verifikasi</a>{{end}}
+    <a class="back-link" href="/shares/{{.ShareID}}">Kembali ke permintaan</a>
+  </div>
 </section>
 <script defer src="/assets/inspect.js"></script>
 {{end}}

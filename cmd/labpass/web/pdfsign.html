@@ -19,18 +19,19 @@
   {{if .Upload}}
   <form method="post" action="/verify" enctype="multipart/form-data">
     {{template "csrf" .}}
+    <p>Unggah PDF yang ditandatangani di LabPass atau aplikasi lain untuk memeriksa integritas dan penanda tangannya. Berkas tidak disimpan.</p>
     <label>PDF dari perangkat <input type="file" name="file" accept="application/pdf,.pdf" required></label>
-    <button class="primary" type="submit">Verifikasi</button>
+    <div class="actions"><button class="primary" type="submit">Verifikasi</button></div>
   </form>
   {{end}}
   {{with .Name}}<h2>{{.}}</h2>{{end}}
   {{with .Error}}<p id="form-error" role="alert">{{.}}</p>{{end}}
   {{if .Verified}}
     {{range .Results}}
-    <article class="signature-result">
-      <h3>{{.Status}}</h3>
+    <article class="signature-result {{if eq .Status "Valid"}}is-valid{{else if eq .Integrity "Valid untuk revisi yang ditandatangani"}}is-warning{{else}}is-invalid{{end}}">
+      <h3><span class="status-dot" aria-hidden="true"></span>{{.Status}}</h3>
       {{if .SignerMismatch}}<p><strong>Penanda tangan tidak cocok</strong></p>{{end}}
-      <dl>
+      <dl class="key-facts">
         <dt>Integritas</dt><dd>{{.Integrity}}</dd>
         <dt>Kepercayaan sertifikat</dt><dd>{{.Trust}}</dd>
         {{with .Signer}}<dt>Penanda tangan</dt><dd>{{.}}</dd>{{end}}
@@ -39,8 +40,8 @@
         {{if .SignedBytes}}<dt>Cakupan</dt><dd>{{if eq .SignedBytes $.Size}}Seluruh file ({{.SignedBytes}} byte){{else}}Revisi sepanjang {{.SignedBytes}} dari {{$.Size}} byte{{end}}</dd>{{end}}
       </dl>
     </article>
-    {{else}}<p><strong>Belum ditandatangani</strong></p>{{end}}
+    {{else}}<p class="signature-result is-none"><strong>Belum ditandatangani</strong> · PDF ini tidak memuat tanda tangan digital.</p>{{end}}
   {{end}}
-  {{if .Preview}}<div class="actions"><a href="{{.Preview}}">Kembali ke pratinjau</a><a href="{{.Download}}">Unduh PDF</a></div>{{end}}
+  {{if .Preview}}<div class="actions"><a class="button" href="{{.Download}}">Unduh PDF</a><a class="back-link" href="{{.Preview}}">Kembali ke pratinjau</a></div>{{end}}
 </section>
 {{end}}

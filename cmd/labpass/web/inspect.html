@@ -29,15 +29,17 @@
 <section class="panel">
   <h2>Isi asli</h2>
   {{template "original-preview" .}}
-  <a href="{{.URL}}">Unduh file asli</a>
-  {{if .PDF}}<a href="/items/{{.ID}}/verify">Verifikasi PDF</a>{{end}}
+  <div class="actions">
+    <a class="button" href="{{.URL}}">Unduh file asli</a>
+    {{if .PDF}}<a class="button" href="/items/{{.ID}}/verify">Verifikasi PDF</a>{{end}}
+  </div>
 </section>
 <section class="panel">
   <h2>Isi terenkripsi</h2>
   <p>{{if .Different}}Ketiga salinan berbeda.{{else}}Ada salinan dengan hash yang sama.{{end}} Setiap salinan berasal dari berkas asli yang sama dan memakai rahasia acak tersendiri.</p>
-  <div>
+  <div class="cipher-panels">
     {{range .Panels}}
-    <article>
+    <article class="cipher-panel">
       <h3>{{.Name}}</h3>
       <p>{{.Size}} byte · SHA-256 <code>{{.Hash}}</code></p>
       <p>Sampel payload <code>{{.Sample}}</code></p>
